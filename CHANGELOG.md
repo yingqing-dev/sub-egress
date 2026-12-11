@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.6] - 2026-12-11
+### Changed
+- Removed hardcoded personal domains/IPs from defaults so a fresh install is fully generic: `custom_direct_domains` now defaults to empty, `custom_nameserver_policy` no longer injects private domains, and GitHub OAuth no longer auto-falls back to a private proxy (only `GITHUB_PROXY` / `OUTBOUND_PROXY` environment variables are honored). Updated the k8s example and frontend placeholders accordingly.
+- Masked subscription source URLs returned by the API: regular users only receive `scheme://host/***` for shared sources, and admins only receive raw URLs for shared sources, never tenant private-source URLs, preventing embedded airport tokens from leaking.
+
+### Removed
+- Removed the legacy global `write_api_token` setting (default value, admin settings payload/response, and the admin UI field). It was never validated by any endpoint and defaulted to a hardcoded string; use per-user Personal API Tokens instead.
+
 ## [0.11.5] - 2026-12-11
 ### Changed
 - Made `[地区·XX]` dual-layer region selectors configurable at runtime via global setting `region_selector_countries` (default: `JP`, supporting comma-separated country codes like `JP,US`, `ALL`, or empty to disable) without requiring redeployment; exposed in `GET/PUT /api/admin/settings` and `AdminRules.vue`.

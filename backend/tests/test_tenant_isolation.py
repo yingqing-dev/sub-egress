@@ -312,43 +312,25 @@ def test_feed_route_is_removed():
 
 
 @pytest.mark.asyncio
-async def test_admin_settings_blank_write_token_preserves_existing_value():
+async def test_admin_settings_no_longer_exposes_write_api_token():
     from app.api import (
         AdminGlobalSettingsPayload,
         admin_get_settings,
         admin_put_settings,
     )
-    from app.models import Setting
-    from sqlalchemy import select
 
     async with create_test_env() as (db, admin, alice, bob):
-        await admin_put_settings(
-            AdminGlobalSettingsPayload(default_target='clash', update_interval=12, write_api_token='initial-write-secret'),
-            admin=admin,
-            db=db,
-        )
-        await admin_put_settings(
-            AdminGlobalSettingsPayload(default_target='sing-box', update_interval=6, write_api_token='   '),
-            admin=admin,
-            db=db,
-        )
-        await admin_put_settings(
-            AdminGlobalSettingsPayload(default_target='clash', update_interval=8, write_api_token=None),
-            admin=admin,
-            db=db,
-        )
-        row = (await db.execute(select(Setting).where(Setting.key == 'write_api_token'))).scalar_one()
-        assert row.value == 'initial-write-secret'
-        info = await admin_get_settings(admin=admin, db=db)
-        assert info['write_api_token_configured'] is True
+        # 遗留的全局 write_api_token 已移除，不再作为可配置项
+        assert 'write_api_token' not in AdminGlobalSettingsPayload.model_fields
 
         await admin_put_settings(
-            AdminGlobalSettingsPayload(default_target='clash', update_interval=12, write_api_token='rotated-write-secret'),
+            AdminGlobalSettingsPayload(default_target='clash', update_interval=12),
             admin=admin,
             db=db,
         )
-        row = (await db.execute(select(Setting).where(Setting.key == 'write_api_token'))).scalar_one()
-        assert row.value == 'rotated-write-secret'
+        info = await admin_get_settings(admin=admin, db=db)
+        assert 'write_api_token' not in info
+        assert 'write_api_token_configured' not in info
 
 
 @pytest.mark.asyncio

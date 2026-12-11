@@ -66,7 +66,7 @@ def test_manual_socks5_node_is_only_in_manual_group():
     standard = _ss_node("[SD] 🇺🇸 美国日常", "us.example.test")
     config = yaml.safe_load(build_clash_config(
         [standard, manual],
-        custom_rules=["DOMAIN-SUFFIX,ekuaibao.com,[手动] 专用节点"],
+        custom_rules=["DOMAIN-SUFFIX,intranet.example.com,[手动] 专用节点"],
     ))
 
     proxies = {proxy["name"]: proxy for proxy in config["proxies"]}
@@ -77,7 +77,7 @@ def test_manual_socks5_node_is_only_in_manual_group():
     assert groups[MANUAL_GROUP_NAME]["proxies"] == [manual["display_name"], "DIRECT"]
     for group_name in ("[7897] 主出站", "[7898] 副出站", "GLOBAL", DYNAMIC_GLOBAL_GROUP_NAME):
         assert manual["display_name"] not in _collect_members(groups, group_name)
-    assert "DOMAIN-SUFFIX,ekuaibao.com,[手动] 专用节点" in config["rules"]
+    assert "DOMAIN-SUFFIX,intranet.example.com,[手动] 专用节点" in config["rules"]
 
 
 def test_manual_nodes_never_enter_dynamic_groups():

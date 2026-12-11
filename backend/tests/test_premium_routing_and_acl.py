@@ -413,7 +413,7 @@ async def test_db_init_adds_tier_and_share_scope_preserving_existing_residential
                 subscription_title VARCHAR(128) NOT NULL DEFAULT 'sub-egress',
                 clash_mixed_port VARCHAR(16) NOT NULL DEFAULT '7897',
                 clash_terminal_port VARCHAR(16) NOT NULL DEFAULT '7898',
-                custom_direct_domains TEXT DEFAULT 'ying-qing.cn',
+                custom_direct_domains TEXT DEFAULT 'corp.example.test',
                 custom_proxy_domains TEXT DEFAULT '',
                 custom_rules TEXT DEFAULT '',
                 disabled_shared_sources TEXT DEFAULT '',
@@ -501,7 +501,7 @@ async def test_user_custom_premium_domains_and_routing_overview_check():
             role="user",
             sub_hash_token="sister-tok",
             clash_mixed_port="7897",
-            custom_direct_domains="ying-qing.cn, my-nas.local",
+            custom_direct_domains="corp.example.test, my-nas.local",
             custom_proxy_domains="openai.com",
             is_active=True,
         )

@@ -69,15 +69,6 @@
           <p class="text-[10px] text-slate-400 mt-1">所有订阅请求必须携带合法用户令牌，/feed 匿名入口已停用</p>
         </div>
 
-        <!-- 写入 API Token -->
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">写入 API Token</label>
-          <input v-model="settings.write_api_token" type="password" autocomplete="new-password"
-                 :placeholder="settings.write_api_token_configured ? '已配置，留空保持当前值不变' : '未配置，输入新值后保存'"
-                 class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500">
-          <p class="text-[10px] text-slate-400 mt-1">外部脚本/CI 写入节点时的凭据</p>
-        </div>
-
         <!-- 地区双层入口国家 -->
         <div>
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">地区手选/自动双层入口</label>
@@ -108,7 +99,7 @@
             <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">最高直连优先级</span>
           </div>
           <p class="text-[11px] text-slate-400 mb-2 leading-tight">每行一个域名或通配符（支持 +.domain.com），绕过代理直连。</p>
-          <textarea v-model="rules.admin_direct_domains" rows="7" placeholder="ying-qing.cn&#10;+.corp.internal&#10;192.168.0.0/16" 
+          <textarea v-model="rules.admin_direct_domains" rows="7" placeholder="example.com&#10;+.corp.internal&#10;192.168.0.0/16" 
                     class="w-full flex-1 p-3 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 resize-none leading-relaxed"></textarea>
         </div>
 
@@ -195,8 +186,6 @@ export default {
     const settings = reactive({
       default_target: 'clash',
       update_interval: 12,
-      write_api_token: '',
-      write_api_token_configured: false,
       region_selector_countries: 'JP'
     });
 
@@ -228,7 +217,7 @@ export default {
         const settingsResponse = await fetch('/api/admin/settings');
         if (settingsResponse.ok) {
           const s = await settingsResponse.json();
-          Object.assign(settings, s, { write_api_token: '' });
+          Object.assign(settings, s);
         }
       } catch (e) {
         error.value = true;
@@ -258,10 +247,6 @@ export default {
           update_interval: settings.update_interval,
           region_selector_countries: settings.region_selector_countries
         };
-        const trimmedToken = settings.write_api_token.trim();
-        if (trimmedToken) {
-          settingsPayload.write_api_token = trimmedToken;
-        }
 
         const settingsResponse = await fetch('/api/admin/settings', {
           method: 'PUT',
@@ -271,10 +256,6 @@ export default {
         if (!settingsResponse.ok) {
           const data = await settingsResponse.json();
           throw new Error(data.detail || '保存全局设置失败');
-        }
-        if (trimmedToken) {
-          settings.write_api_token_configured = true;
-          settings.write_api_token = '';
         }
 
         message.value = '全局规则与设置已成功保存！所有客户端订阅将实时生效。';

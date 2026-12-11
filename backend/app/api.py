@@ -116,8 +116,6 @@ async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, De
         raise HTTPException(status_code=400, detail="GitHub OAuth state 无效或已过期")
 
     github_proxy = os.getenv("GITHUB_PROXY") or os.getenv("OUTBOUND_PROXY")
-    if not github_proxy and (os.path.exists("/frontend") or os.getenv("DATA_DIR") == "/data"):
-        github_proxy = "http://10.42.1.1:7897"
 
     try:
         async with httpx.AsyncClient(proxy=github_proxy, timeout=15.0, headers={"Accept": "application/json", "User-Agent": "sub-egress"}) as client:
@@ -254,12 +252,11 @@ async def github_bind_login(
 DEFAULT_SETTINGS = {
     "default_target": "clash",
     "update_interval": "12",
-    "write_api_token": "sec_7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
     "subscription_title": "sub-egress",
     "clash_mixed_port": "7897",
     "clash_terminal_port": "7898",
-    "custom_direct_domains": "ying-qing.cn",
-    "custom_nameserver_policy": '{"geosite:cn": ["223.5.5.5", "119.29.29.29"], "+.hosecloud.com": ["223.5.5.5", "119.29.29.29"], "+.ekuaibao.com": ["223.5.5.5", "119.29.29.29"]}',
+    "custom_direct_domains": "",
+    "custom_nameserver_policy": '{"geosite:cn": ["223.5.5.5", "119.29.29.29"]}',
     "profile_web_url": "",
     "region_selector_countries": "JP",
 }
@@ -442,7 +439,7 @@ async def auth_login(payload: LoginPayload, response: Response, db: Annotated[As
             "subscription_title": user.subscription_title,
             "clash_mixed_port": user.clash_mixed_port,
             "clash_terminal_port": user.clash_terminal_port,
-            "custom_direct_domains": user.custom_direct_domains or "ying-qing.cn",
+            "custom_direct_domains": user.custom_direct_domains or "",
             "custom_proxy_domains": user.custom_proxy_domains or "",
             "custom_premium_domains": user.custom_premium_domains or "",
             "custom_rules": user.custom_rules or ""
@@ -477,7 +474,7 @@ async def auth_me(user: Annotated[User, Depends(get_current_user)], db: Annotate
         "subscription_title": user.subscription_title,
         "clash_mixed_port": user.clash_mixed_port,
         "clash_terminal_port": user.clash_terminal_port,
-        "custom_direct_domains": user.custom_direct_domains or "ying-qing.cn",
+        "custom_direct_domains": user.custom_direct_domains or "",
         "custom_proxy_domains": user.custom_proxy_domains or "",
         "custom_premium_domains": user.custom_premium_domains or "",
         "custom_rules": user.custom_rules or "",
@@ -1202,7 +1199,6 @@ class AdminGlobalRulesPayload(BaseModel):
 class AdminGlobalSettingsPayload(BaseModel):
     default_target: str
     update_interval: int
-    write_api_token: str | None = None
     region_selector_countries: str | None = None
 
 @router.get("/api/admin/settings", summary="读取管理员全局设置")
@@ -1211,7 +1207,6 @@ async def admin_get_settings(admin: Annotated[User, Depends(get_current_admin)],
     return {
         "default_target": settings.get("default_target", "clash"),
         "update_interval": settings.get("update_interval", "12"),
-        "write_api_token_configured": bool(settings.get("write_api_token")),
         "region_selector_countries": settings.get("region_selector_countries", "JP"),
     }
 
@@ -1220,8 +1215,6 @@ async def admin_put_settings(payload: AdminGlobalSettingsPayload, admin: Annotat
     if payload.default_target not in {"clash", "sing-box", "base64"} or not 1 <= payload.update_interval <= 72:
         raise HTTPException(status_code=400, detail="默认内核或更新间隔无效")
     values = {"default_target": payload.default_target, "update_interval": str(payload.update_interval)}
-    if payload.write_api_token is not None and payload.write_api_token.strip():
-        values["write_api_token"] = payload.write_api_token.strip()
     if payload.region_selector_countries is not None:
         normalized_cc = ",".join(
             c.strip().upper()
@@ -1485,6 +1478,21 @@ def _normalize_share_scope(share_scope: str | None, default: str = "all") -> str
     return val
 
 
+def _mask_source_url(url: str | None) -> str:
+    """Hide credentials/path in a subscription URL while keeping scheme+host for display."""
+    if not url:
+        return ""
+    if url.startswith("local://"):
+        return url
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}/***"
+    except ValueError:
+        pass
+    return url.split("?", 1)[0].split("#", 1)[0][:128] + "***"
+
+
 def visible_sources_condition(
     user: User,
     *,
@@ -1581,7 +1589,8 @@ async def admin_list_sources(
         return {
             "id": s.id,
             "name": s.name,
-            "url": s.url,
+            # 私有源 URL 可能内嵌上游机场令牌，管理员无权编辑私有源，仅回传脱敏地址
+            "url": s.url if s.is_shared else _mask_source_url(s.url),
             "source_type": s.source_type,
             "tier": s.tier,
             "share_scope": s.share_scope,
@@ -1759,7 +1768,7 @@ def _collect_effective_routing_parts(user: User, settings: dict[str, str]) -> di
     except (ValueError, TypeError):
         mixed_port = 7897
 
-    user_direct_raw = user.custom_direct_domains if user.custom_direct_domains is not None else settings.get("custom_direct_domains", "ying-qing.cn")
+    user_direct_raw = user.custom_direct_domains if user.custom_direct_domains is not None else settings.get("custom_direct_domains", "")
     user_proxy_raw = user.custom_proxy_domains if user.custom_proxy_domains is not None else settings.get("custom_proxy_domains", "")
     user_premium_raw = user.custom_premium_domains if user.custom_premium_domains is not None else ""
     user_rules_raw = user.custom_rules if user.custom_rules is not None else settings.get("custom_rules", "")
@@ -1919,7 +1928,6 @@ class SettingsPayload(BaseModel):
     require_token: bool | None = None
     default_target: str | None = None
     update_interval: str | None = None
-    write_api_token: str | None = None
     subscription_title: str | None = None
     clash_mixed_port: str | None = None
     clash_terminal_port: str | None = None
@@ -1939,7 +1947,7 @@ async def get_settings(user: Annotated[User, Depends(get_current_user)], db: Ann
     direct_domains = (
         user.custom_direct_domains
         if user.custom_direct_domains is not None
-        else settings.get("custom_direct_domains", "ying-qing.cn")
+        else settings.get("custom_direct_domains", "")
     )
     proxy_domains = (
         user.custom_proxy_domains
@@ -1958,7 +1966,6 @@ async def get_settings(user: Annotated[User, Depends(get_current_user)], db: Ann
         "sub_hash_token": u_token,
         "default_target": settings.get("default_target", "clash"),
         "update_interval": settings.get("update_interval", "12"),
-        "write_api_token": "",
         "subscription_title": sub_title,
         "clash_mixed_port": m_port,
         "clash_terminal_port": t_port,
@@ -1976,7 +1983,7 @@ async def update_settings(
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
     updates = {}
-    if any(value is not None for value in (payload.require_token, payload.default_target, payload.update_interval, payload.write_api_token)):
+    if any(value is not None for value in (payload.require_token, payload.default_target, payload.update_interval)):
         raise HTTPException(status_code=403, detail="全局安全设置仅管理员可修改")
     if payload.sub_hash_token is not None:
         raise HTTPException(status_code=400, detail="订阅令牌由系统随机生成，请使用重置接口")
@@ -2289,7 +2296,8 @@ async def list_sources(
         results.append({
             "id": s.id,
             "name": s.name,
-            "url": s.url,
+            # 共享源由平台维护，普通用户无需也不应拿到含机场令牌的原始 URL；仅本人的私有源返回真实地址
+            "url": s.url if not is_shared else _mask_source_url(s.url),
             "source_type": s.source_type,
             "tier": s.tier,
             "share_scope": s.share_scope,

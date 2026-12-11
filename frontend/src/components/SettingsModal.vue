@@ -71,11 +71,11 @@
                 这些域名及其子域名将作为<strong>最高优先级规则</strong>直接走本地直连出站，绝不经过任何代理节点，且自动注入 DNS <span class="font-mono font-bold">fake-ip-filter</span> 避障白名单。
               </p>
               <textarea v-model="editSettings.custom_direct_domains" rows="3" 
-                        placeholder="每行一个或逗号分隔，例如:&#10;ying-qing.cn&#10;hosecloud.com&#10;ekuaibao.com"
+                        placeholder="每行一个或逗号分隔，例如:&#10;example.com&#10;+.corp.internal&#10;192.168.0.0/16"
                         class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"></textarea>
               <div class="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                 <i class="fa-solid fa-circle-info"></i>
-                <span>默认已包含 <code class="font-bold">ying-qing.cn</code>，确保您的家庭内网穿透与私有云服务永久直连。</span>
+                <span>留空则不强制直连；填写后这些域名及其子域名将永久直连，不走任何代理节点。</span>
               </div>
             </div>
 
@@ -371,13 +371,6 @@
                 </button>
               </div>
             </div>
-
-            <!-- 写入管理 API Token -->
-            <div>
-              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">管理写入 API Key (Write Token)</label>
-              <input v-model="editSettings.write_api_token" type="text" placeholder="留空则不校验管理写入权限"
-                     class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200">
-            </div>
           </div>
         </div>
 
@@ -566,7 +559,7 @@ export default {
         if (!copy.clash_mixed_port) copy.clash_mixed_port = '7897';
         if (!copy.clash_terminal_port) copy.clash_terminal_port = '7898';
         if (copy.custom_direct_domains === undefined || copy.custom_direct_domains === null) {
-          copy.custom_direct_domains = 'ying-qing.cn';
+          copy.custom_direct_domains = '';
         }
         if (copy.custom_proxy_domains === undefined) copy.custom_proxy_domains = '';
         if (copy.custom_premium_domains === undefined) copy.custom_premium_domains = '';

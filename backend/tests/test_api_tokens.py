@@ -83,7 +83,7 @@ async def test_api_token_lifecycle_permissions_and_high_risk_blocks():
             put_rules = await client.put(
                 "/api/admin/rules",
                 json={
-                    "admin_direct_domains": "ying-qing.cn",
+                    "admin_direct_domains": "corp.example.test",
                     "admin_proxy_domains": "",
                     "admin_premium_domains": "sora.com",
                     "admin_rules": "",

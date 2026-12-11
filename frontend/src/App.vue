@@ -276,11 +276,10 @@ export default {
       sub_hash_token: '',
       default_target: 'clash',
       update_interval: '12',
-      write_api_token: '',
       subscription_title: 'sub-egress',
       clash_mixed_port: '7897',
       clash_terminal_port: '7898',
-      custom_direct_domains: 'ying-qing.cn',
+      custom_direct_domains: '',
       custom_proxy_domains: '',
       custom_premium_domains: '',
       custom_rules: ''

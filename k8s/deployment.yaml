@@ -47,8 +47,9 @@ spec:
                   name: sub-egress-github-oauth
                   key: GITHUB_REDIRECT_URI
                   optional: true
-            - name: GITHUB_PROXY
-              value: "http://10.42.1.1:7897"
+            # Optional: route GitHub OAuth calls through an outbound proxy.
+            # - name: GITHUB_PROXY
+            #   value: "http://proxy.example.com:7897"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -61,7 +62,7 @@ spec:
               value: "/data"
             # Set WEBAUTHN_ORIGIN to the browser's exact HTTPS origin before enabling passkeys.
             - name: WEBAUTHN_ORIGIN
-              value: "https://sub.ying-qing.cn"
+              value: "https://sub.example.com"
           volumeMounts:
             - name: data-volume
               mountPath: /data
