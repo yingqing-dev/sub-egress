@@ -112,3 +112,54 @@ def test_singbox_default_google_rules_precede_cn_direct_without_remote_google_ru
 
     ruleset_tags = {item["tag"] for item in config["route"]["rule_set"]}
     assert "geosite-google" not in ruleset_tags
+
+
+def test_tailscale_dialer_only_node_parsed_and_rewritten_in_clash():
+    from app.parsers.clash import parse_clash_yaml
+
+    parsed = parse_clash_yaml("""
+proxies:
+  - name: Tailnet 通道
+    type: tailscale
+    auth-key: tskey-auth-test-only
+    hostname: flclash-test
+    dialer_only: true
+  - name: 公司 WiFi
+    type: socks5
+    server: 100.64.0.10
+    port: 1080
+    udp: false
+    dialer-proxy: Tailnet 通道
+    manual_only: true
+""")
+    assert [p["name"] for p in parsed] == ["Tailnet 通道", "公司 WiFi"]
+
+    nodes = [
+        _sample_node(),
+        {
+            "display_name": "[MC] 🌐 Tailnet 通道",
+            "original_name": "Tailnet 通道",
+            "source_name": "MC",
+            "country_code": "OTHER",
+            "is_residential": False,
+            "config_json": parsed[0],
+        },
+        {
+            "display_name": "[MC] 🌐 公司 WiFi",
+            "original_name": "公司 WiFi",
+            "source_name": "MC",
+            "country_code": "OTHER",
+            "is_residential": False,
+            "config_json": parsed[1],
+        },
+    ]
+    config = yaml.safe_load(build_clash_config(nodes))
+    proxies_by_name = {p["name"]: p for p in config["proxies"]}
+    assert "[MC] 🌐 Tailnet 通道" in proxies_by_name
+    assert "dialer_only" not in proxies_by_name["[MC] 🌐 Tailnet 通道"]
+    assert proxies_by_name["[MC] 🌐 公司 WiFi"]["dialer-proxy"] == "[MC] 🌐 Tailnet 通道"
+
+    manual_group = next(g for g in config["proxy-groups"] if g["name"] == "[手动] 专用节点")
+    assert manual_group["proxies"] == ["[MC] 🌐 公司 WiFi", "DIRECT"]
+    for g in config["proxy-groups"]:
+        assert "[MC] 🌐 Tailnet 通道" not in g.get("proxies", [])

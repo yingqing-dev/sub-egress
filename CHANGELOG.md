@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.8] - 2026-12-15
+### Added
+- Support native Mihomo `type: tailscale` proxy entries without requiring `server`/`port` in Clash YAML parsing and skip TCP ping checks for `tailscale` / hostless nodes.
+- Support `dialer_only: true` nodes (emitted in Clash `proxies` solely as underlying dialer hops without cluttering selector groups) and automatic `dialer-proxy` rewriting from raw node names to formatted `display_name`.
+
 ## [0.11.7] - 2026-12-15
 ### Changed
 - Renamed `custom_direct_domains` to self-explanatory `fake_ip_bypass_domains` across ORM models, API payloads, Clash/Sing-box builders, and frontend settings UI, clarifying that this list is specifically for domains requiring both `DIRECT` routing and DNS `fake-ip-filter` bypass (while regular direct domains belong in route group cards).

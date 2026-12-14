@@ -114,7 +114,10 @@ def parse_clash_yaml(content: str) -> list[dict[str, Any]]:
         name = str(item.get("name", "")).strip()
         if not name or is_ad_node(name):
             continue
-        if "type" not in item or "server" not in item or "port" not in item:
+        ntype = str(item.get("type", "")).strip().lower()
+        if not ntype:
+            continue
+        if ntype != "tailscale" and ("server" not in item or "port" not in item):
             continue
         result.append(item)
     return result

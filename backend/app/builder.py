@@ -292,8 +292,18 @@ def _is_premium_node(item: dict[str, Any]) -> bool:
     return bool(item.get("is_residential"))
 
 
+def _is_dialer_only_node(item: dict[str, Any]) -> bool:
+    """Nodes marked dialer_only are emitted in proxies solely as dialer-proxy hops."""
+    config = item.get("config_json")
+    if isinstance(config, dict) and config.get("dialer_only"):
+        return True
+    return bool(item.get("dialer_only"))
+
+
 def _is_manual_node(item: dict[str, Any]) -> bool:
-    """Nodes marked manual_only stay out of every automatic selection pool."""
+    """Nodes marked manual_only (or dialer_only) stay out of every automatic selection pool."""
+    if _is_dialer_only_node(item):
+        return True
     config = item.get("config_json")
     if isinstance(config, dict) and config.get("manual_only"):
         return True
@@ -558,6 +568,20 @@ def build_clash_config(
     premium_names: list[str] = []
     manual_names: list[str] = []
 
+    # 预构建 (source_name, original_name) 与 original_name -> display_name 映射，供 dialer-proxy 自动重写
+    scoped_name_map: dict[tuple[str, str], str] = {}
+    global_name_map: dict[str, str] = {}
+    for item in raw_nodes:
+        disp = item.get("display_name") or item.get("name")
+        if not disp:
+            continue
+        cfg = item.get("config_json") if isinstance(item.get("config_json"), dict) else item
+        orig = str(item.get("original_name") or cfg.get("name") or "").strip()
+        if orig:
+            src_key = str(item.get("source_name") or "")
+            scoped_name_map[(src_key, orig)] = disp
+            global_name_map.setdefault(orig, disp)
+
     for item in raw_nodes:
         if "config_json" in item and isinstance(item["config_json"], dict):
             node_cfg = copy.deepcopy(item["config_json"])
@@ -570,10 +594,21 @@ def build_clash_config(
         display_name = item.get("display_name") or item.get("name")
         if not display_name:
             continue
+        dialer_only = _is_dialer_only_node(item)
         manual = _is_manual_node(item)
         node_cfg.pop("manual_only", None)
+        node_cfg.pop("dialer_only", None)
+        dialer_target = node_cfg.get("dialer-proxy")
+        if isinstance(dialer_target, str) and dialer_target.strip():
+            src_key = str(item.get("source_name") or "")
+            raw_target = dialer_target.strip()
+            mapped = scoped_name_map.get((src_key, raw_target)) or global_name_map.get(raw_target)
+            if mapped:
+                node_cfg["dialer-proxy"] = mapped
         node_cfg["name"] = display_name
         proxies_list.append(node_cfg)
+        if dialer_only:
+            continue
         if manual:
             manual_names.append(display_name)
         elif _is_premium_node(item):

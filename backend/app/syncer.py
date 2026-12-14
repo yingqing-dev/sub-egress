@@ -273,6 +273,8 @@ async def background_sync_worker():
 # ==================== 后端定时巡检与延迟测速工作者 ====================
 
 async def ping_single_node(host: str, port: int, node_type: str, timeout: float = 2.5) -> dict[str, Any]:
+    if node_type.lower() == "tailscale" or not host or port <= 0:
+        return {"latency": None, "status": "ok", "error": None}
     t0 = time.perf_counter()
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
