@@ -517,7 +517,7 @@ def build_clash_config(
     raw_nodes: list[dict[str, Any]],
     mixed_port: int = 7897,
     terminal_port: int = 7898,
-    custom_direct_domains: list[str] = None,
+    fake_ip_bypass_domains: list[str] = None,
     custom_proxy_domains: list[str] = None,
     custom_rules: list[str] = None,
     custom_nameserver_policy: dict[str, Any] = None,
@@ -764,8 +764,8 @@ def build_clash_config(
 
     # 动态组装 DNS
     dns_cfg = copy.deepcopy(DEFAULT_DNS_CONFIG)
-    if custom_direct_domains:
-        for dom in custom_direct_domains:
+    if fake_ip_bypass_domains:
+        for dom in fake_ip_bypass_domains:
             dom = dom.strip()
             if dom:
                 dns_cfg["fake-ip-filter"].extend([f"*.{dom}", dom])
@@ -783,9 +783,9 @@ def build_clash_config(
 
     # 动态组装 Rules
     rules = []
-    # 1. 用户级/全局直连域名规则 (优先级最高，置顶免代理且免 fake-ip 劫持)
-    if custom_direct_domains:
-        for dom in custom_direct_domains:
+    # 1. Fake-IP 豁免直连域名规则 (优先级最高，置顶直连并绕过 fake-ip)
+    if fake_ip_bypass_domains:
+        for dom in fake_ip_bypass_domains:
             dom = dom.strip()
             if dom:
                 rules.append(f"DOMAIN-SUFFIX,{dom},DIRECT")
@@ -850,7 +850,7 @@ def build_clash_config(
 
 def build_singbox_config(
     raw_nodes: list[dict[str, Any]],
-    custom_direct_domains: list[str] = None,
+    fake_ip_bypass_domains: list[str] = None,
     custom_proxy_domains: list[str] = None,
     custom_rules: list[str] = None,
     custom_premium_domains: list[str] = None,
@@ -1085,8 +1085,8 @@ def build_singbox_config(
         {"protocol": "dns", "action": "hijack-dns"},
         {"ip_is_private": True, "outbound": "direct"},
     ]
-    if custom_direct_domains:
-        domains = [domain.strip() for domain in custom_direct_domains if domain.strip()]
+    if fake_ip_bypass_domains:
+        domains = [domain.strip() for domain in fake_ip_bypass_domains if domain.strip()]
         if domains:
             route_rules.append({"domain_suffix": domains, "outbound": "direct"})
     if custom_proxy_domains:

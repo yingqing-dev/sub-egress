@@ -61,21 +61,21 @@
               <div class="flex items-center justify-between">
                 <label class="block text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                   <i class="fa-solid fa-shield-halved text-emerald-600"></i>
-                  <span>强制直连域名清单 (Custom Direct Domains)</span>
+                  <span>Fake-IP 豁免直连域名 (Fake-IP Bypass)</span>
                 </label>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 font-bold">
-                  DIRECT 置顶
+                  DIRECT + Fake-IP 豁免
                 </span>
               </div>
               <p class="text-[11px] text-emerald-800 dark:text-emerald-300/80 leading-relaxed">
-                这些域名及其子域名将作为<strong>最高优先级规则</strong>直接走本地直连出站，绝不经过任何代理节点，且自动注入 DNS <span class="font-mono font-bold">fake-ip-filter</span> 避障白名单。
+                仅填写需要<strong>绕过 Fake-IP 获取真实 IP</strong> 且强制直连的域名（如自建或内网排障域名），将置顶直连并写入 DNS <span class="font-mono font-bold">fake-ip-filter</span>。
               </p>
-              <textarea v-model="editSettings.custom_direct_domains" rows="3" 
+              <textarea v-model="editSettings.fake_ip_bypass_domains" rows="3" 
                         placeholder="每行一个或逗号分隔，例如:&#10;example.com&#10;+.corp.internal&#10;192.168.0.0/16"
                         class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"></textarea>
               <div class="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                 <i class="fa-solid fa-circle-info"></i>
-                <span>留空则不强制直连；填写后这些域名及其子域名将永久直连，不走任何代理节点。</span>
+                <span>普通公网直连域名无需填这里，直接放在「策略组卡片」中设为直连即可。</span>
               </div>
             </div>
 
@@ -558,8 +558,8 @@ export default {
         const copy = JSON.parse(JSON.stringify(props.settings || {}));
         if (!copy.clash_mixed_port) copy.clash_mixed_port = '7897';
         if (!copy.clash_terminal_port) copy.clash_terminal_port = '7898';
-        if (copy.custom_direct_domains === undefined || copy.custom_direct_domains === null) {
-          copy.custom_direct_domains = '';
+        if (copy.fake_ip_bypass_domains === undefined || copy.fake_ip_bypass_domains === null) {
+          copy.fake_ip_bypass_domains = '';
         }
         if (copy.custom_proxy_domains === undefined) copy.custom_proxy_domains = '';
         if (copy.custom_premium_domains === undefined) copy.custom_premium_domains = '';

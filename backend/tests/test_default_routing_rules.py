@@ -29,7 +29,7 @@ def test_clash_default_google_rules_order_and_port_binding():
     rendered = build_clash_config(
         [_sample_node()],
         mixed_port=8897,
-        custom_direct_domains=["corp.example.test"],
+        fake_ip_bypass_domains=["corp.example.test"],
     )
     config = yaml.safe_load(rendered)
     rules = config["rules"]
@@ -73,11 +73,16 @@ def test_clash_default_google_rules_order_and_port_binding():
     assert "100.64.0.0/10" in tun["route-exclude-address"]
     assert "192.168.0.0/16" in tun["route-exclude-address"]
 
+    fake_ip_filter = config["dns"]["fake-ip-filter"]
+    assert "corp.example.test" in fake_ip_filter
+    assert "*.corp.example.test" in fake_ip_filter
+    assert "+.tailscale.com" in fake_ip_filter
+
 
 def test_singbox_default_google_rules_precede_cn_direct_without_remote_google_ruleset():
     rendered = build_singbox_config(
         [_sample_node()],
-        custom_direct_domains=["corp.example.test"],
+        fake_ip_bypass_domains=["corp.example.test"],
         custom_rules=["DOMAIN-SUFFIX,custom.example.test,PROXY"],
     )
     config = json.loads(rendered)

@@ -279,7 +279,7 @@ export default {
       subscription_title: 'sub-egress',
       clash_mixed_port: '7897',
       clash_terminal_port: '7898',
-      custom_direct_domains: '',
+      fake_ip_bypass_domains: '',
       custom_proxy_domains: '',
       custom_premium_domains: '',
       custom_rules: ''
@@ -310,8 +310,8 @@ export default {
           if (currentUser.value.clash_terminal_port) {
             settings.value.clash_terminal_port = currentUser.value.clash_terminal_port;
           }
-          if (currentUser.value.custom_direct_domains !== undefined) {
-            settings.value.custom_direct_domains = currentUser.value.custom_direct_domains;
+          if (currentUser.value.fake_ip_bypass_domains !== undefined) {
+            settings.value.fake_ip_bypass_domains = currentUser.value.fake_ip_bypass_domains;
           }
           if (currentUser.value.custom_proxy_domains !== undefined) {
             settings.value.custom_proxy_domains = currentUser.value.custom_proxy_domains;
@@ -481,7 +481,7 @@ export default {
       savingSettings.value = true;
       try {
         const personalSettings = Object.fromEntries(
-          ['subscription_title', 'clash_mixed_port', 'clash_terminal_port', 'custom_direct_domains', 'custom_proxy_domains', 'custom_premium_domains', 'custom_rules']
+          ['subscription_title', 'clash_mixed_port', 'clash_terminal_port', 'fake_ip_bypass_domains', 'custom_proxy_domains', 'custom_premium_domains', 'custom_rules']
             .filter((key) => newSettings[key] !== undefined)
             .map((key) => [key, newSettings[key]])
         );

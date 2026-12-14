@@ -6,7 +6,7 @@ from app.builder import build_singbox_config
 def test_singbox_converts_shared_rule_subset_in_priority_order():
     config = json.loads(build_singbox_config(
         [],
-        custom_direct_domains=["internal.example"],
+        fake_ip_bypass_domains=["internal.example"],
         custom_proxy_domains=["remote.example"],
         custom_rules=[
             "DOMAIN-SUFFIX,admin.example,DIRECT",

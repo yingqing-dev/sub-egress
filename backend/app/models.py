@@ -55,7 +55,7 @@ class User(Base):
     subscription_title = Column(String(128), default="sub-egress", nullable=False)
     clash_mixed_port = Column(String(16), default="7897", nullable=False)
     clash_terminal_port = Column(String(16), default="7898", nullable=False)
-    custom_direct_domains = Column(Text, default="", nullable=True)
+    fake_ip_bypass_domains = Column(Text, default="", nullable=True)
     custom_proxy_domains = Column(Text, default="", nullable=True)
     custom_premium_domains = Column(Text, default="", nullable=True)
     custom_rules = Column(Text, default="", nullable=True)

@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.7] - 2026-12-15
+### Changed
+- Renamed `custom_direct_domains` to self-explanatory `fake_ip_bypass_domains` across ORM models, API payloads, Clash/Sing-box builders, and frontend settings UI, clarifying that this list is specifically for domains requiring both `DIRECT` routing and DNS `fake-ip-filter` bypass (while regular direct domains belong in route group cards).
+- Added automatic in-place startup migration in `init_db()` (PostgreSQL & SQLite) to rename `users.custom_direct_domains` and `settings.custom_direct_domains` directly to `fake_ip_bypass_domains` without carrying dual-field compatibility.
+
 ## [0.11.6] - 2026-12-11
 ### Changed
 - Removed hardcoded personal domains/IPs from defaults so a fresh install is fully generic: `custom_direct_domains` now defaults to empty, `custom_nameserver_policy` no longer injects private domains, and GitHub OAuth no longer auto-falls back to a private proxy (only `GITHUB_PROXY` / `OUTBOUND_PROXY` environment variables are honored). Updated the k8s example and frontend placeholders accordingly.

@@ -255,7 +255,7 @@ DEFAULT_SETTINGS = {
     "subscription_title": "sub-egress",
     "clash_mixed_port": "7897",
     "clash_terminal_port": "7898",
-    "custom_direct_domains": "",
+    "fake_ip_bypass_domains": "",
     "custom_nameserver_policy": '{"geosite:cn": ["223.5.5.5", "119.29.29.29"]}',
     "profile_web_url": "",
     "region_selector_countries": "JP",
@@ -439,7 +439,7 @@ async def auth_login(payload: LoginPayload, response: Response, db: Annotated[As
             "subscription_title": user.subscription_title,
             "clash_mixed_port": user.clash_mixed_port,
             "clash_terminal_port": user.clash_terminal_port,
-            "custom_direct_domains": user.custom_direct_domains or "",
+            "fake_ip_bypass_domains": user.fake_ip_bypass_domains or "",
             "custom_proxy_domains": user.custom_proxy_domains or "",
             "custom_premium_domains": user.custom_premium_domains or "",
             "custom_rules": user.custom_rules or ""
@@ -474,7 +474,7 @@ async def auth_me(user: Annotated[User, Depends(get_current_user)], db: Annotate
         "subscription_title": user.subscription_title,
         "clash_mixed_port": user.clash_mixed_port,
         "clash_terminal_port": user.clash_terminal_port,
-        "custom_direct_domains": user.custom_direct_domains or "",
+        "fake_ip_bypass_domains": user.fake_ip_bypass_domains or "",
         "custom_proxy_domains": user.custom_proxy_domains or "",
         "custom_premium_domains": user.custom_premium_domains or "",
         "custom_rules": user.custom_rules or "",
@@ -875,7 +875,7 @@ class UserSettingsPayload(BaseModel):
     subscription_title: str | None = None
     clash_mixed_port: str | None = None
     clash_terminal_port: str | None = None
-    custom_direct_domains: str | None = None
+    fake_ip_bypass_domains: str | None = None
     custom_proxy_domains: str | None = None
     custom_premium_domains: str | None = None
     custom_rules: str | None = None
@@ -894,8 +894,8 @@ async def update_user_settings(
         user.clash_mixed_port = str(payload.clash_mixed_port).strip()
     if payload.clash_terminal_port is not None:
         user.clash_terminal_port = str(payload.clash_terminal_port).strip()
-    if payload.custom_direct_domains is not None:
-        user.custom_direct_domains = payload.custom_direct_domains.strip()
+    if payload.fake_ip_bypass_domains is not None:
+        user.fake_ip_bypass_domains = payload.fake_ip_bypass_domains.strip()
     if payload.custom_proxy_domains is not None:
         user.custom_proxy_domains = payload.custom_proxy_domains.strip()
     if payload.custom_premium_domains is not None:
@@ -1768,7 +1768,7 @@ def _collect_effective_routing_parts(user: User, settings: dict[str, str]) -> di
     except (ValueError, TypeError):
         mixed_port = 7897
 
-    user_direct_raw = user.custom_direct_domains if user.custom_direct_domains is not None else settings.get("custom_direct_domains", "")
+    user_direct_raw = user.fake_ip_bypass_domains if user.fake_ip_bypass_domains is not None else settings.get("fake_ip_bypass_domains", "")
     user_proxy_raw = user.custom_proxy_domains if user.custom_proxy_domains is not None else settings.get("custom_proxy_domains", "")
     user_premium_raw = user.custom_premium_domains if user.custom_premium_domains is not None else ""
     user_rules_raw = user.custom_rules if user.custom_rules is not None else settings.get("custom_rules", "")
@@ -1883,7 +1883,7 @@ async def export_subscription(
             nodes_list,
             mixed_port=m_port,
             terminal_port=t_port,
-            custom_direct_domains=direct_domains,
+            fake_ip_bypass_domains=direct_domains,
             custom_proxy_domains=proxy_domains,
             custom_rules=custom_rules_list,
             custom_premium_domains=premium_domains,
@@ -1894,7 +1894,7 @@ async def export_subscription(
     elif final_target == "sing-box":
         content = build_singbox_config(
             nodes_list,
-            custom_direct_domains=direct_domains,
+            fake_ip_bypass_domains=direct_domains,
             custom_proxy_domains=proxy_domains,
             custom_rules=custom_rules_list,
             custom_premium_domains=premium_domains,
@@ -1931,7 +1931,7 @@ class SettingsPayload(BaseModel):
     subscription_title: str | None = None
     clash_mixed_port: str | None = None
     clash_terminal_port: str | None = None
-    custom_direct_domains: str | None = None
+    fake_ip_bypass_domains: str | None = None
     custom_proxy_domains: str | None = None
     custom_premium_domains: str | None = None
     custom_rules: str | None = None
@@ -1945,9 +1945,9 @@ async def get_settings(user: Annotated[User, Depends(get_current_user)], db: Ann
     t_port = user.clash_terminal_port
     u_token = user.sub_hash_token
     direct_domains = (
-        user.custom_direct_domains
-        if user.custom_direct_domains is not None
-        else settings.get("custom_direct_domains", "")
+        user.fake_ip_bypass_domains
+        if user.fake_ip_bypass_domains is not None
+        else settings.get("fake_ip_bypass_domains", "")
     )
     proxy_domains = (
         user.custom_proxy_domains
@@ -1969,7 +1969,7 @@ async def get_settings(user: Annotated[User, Depends(get_current_user)], db: Ann
         "subscription_title": sub_title,
         "clash_mixed_port": m_port,
         "clash_terminal_port": t_port,
-        "custom_direct_domains": direct_domains,
+        "fake_ip_bypass_domains": direct_domains,
         "custom_proxy_domains": proxy_domains,
         "custom_premium_domains": premium_domains,
         "custom_rules": custom_rules
@@ -1996,9 +1996,9 @@ async def update_settings(
     if payload.clash_terminal_port is not None:
         updates["clash_terminal_port"] = str(payload.clash_terminal_port).strip()
         user.clash_terminal_port = str(payload.clash_terminal_port).strip()
-    if payload.custom_direct_domains is not None:
-        updates["custom_direct_domains"] = payload.custom_direct_domains.strip()
-        user.custom_direct_domains = payload.custom_direct_domains.strip()
+    if payload.fake_ip_bypass_domains is not None:
+        updates["fake_ip_bypass_domains"] = payload.fake_ip_bypass_domains.strip()
+        user.fake_ip_bypass_domains = payload.fake_ip_bypass_domains.strip()
     if payload.custom_proxy_domains is not None:
         updates["custom_proxy_domains"] = payload.custom_proxy_domains.strip()
         user.custom_proxy_domains = payload.custom_proxy_domains.strip()

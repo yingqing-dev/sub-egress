@@ -464,6 +464,8 @@ async def test_db_init_adds_tier_and_share_scope_preserving_existing_residential
             )
         """))
         await conn.execute(text("INSERT INTO users (id, username, role, sub_hash_token) VALUES (1, 'admin', 'admin', 'tok')"))
+        await conn.execute(text("CREATE TABLE settings (key VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL, description VARCHAR(255), updated_at TIMESTAMP)"))
+        await conn.execute(text("INSERT INTO settings (key, value) VALUES ('custom_direct_domains', 'legacy.example.test')"))
         await conn.execute(text("INSERT INTO sources (id, is_shared, name, url) VALUES (1, 1, 'Res', 'local://1'), (2, 1, 'Std', 'local://2')"))
         await conn.execute(text("""
             INSERT INTO nodes (id, source_id, original_name, display_name, node_type, server, port, is_residential, config_json)
@@ -483,6 +485,13 @@ async def test_db_init_adds_tier_and_share_scope_preserving_existing_residential
         assert rows == [(1, "premium", "all"), (2, "standard", "all")]
         u_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(users)"))).all()}
         assert "custom_premium_domains" in u_cols
+        assert "fake_ip_bypass_domains" in u_cols
+        assert "custom_direct_domains" not in u_cols
+        migrated_user_val = (await conn.execute(text("SELECT fake_ip_bypass_domains FROM users WHERE id = 1"))).scalar_one()
+        assert migrated_user_val == "corp.example.test"
+        setting_rows = dict((await conn.execute(text("SELECT key, value FROM settings"))).all())
+        assert setting_rows.get("fake_ip_bypass_domains") == "legacy.example.test"
+        assert "custom_direct_domains" not in setting_rows
 
     await engine.dispose()
 
@@ -501,7 +510,7 @@ async def test_user_custom_premium_domains_and_routing_overview_check():
             role="user",
             sub_hash_token="sister-tok",
             clash_mixed_port="7897",
-            custom_direct_domains="corp.example.test, my-nas.local",
+            fake_ip_bypass_domains="corp.example.test, my-nas.local",
             custom_proxy_domains="openai.com",
             is_active=True,
         )

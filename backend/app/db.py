@@ -61,7 +61,6 @@ async def init_db():
             await conn.execute(text("ALTER TABLE sources ADD COLUMN IF NOT EXISTS is_shared BOOLEAN DEFAULT TRUE;"))
             await conn.execute(text("ALTER TABLE sources DROP CONSTRAINT IF EXISTS sources_name_key;"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_mode VARCHAR(16) NOT NULL DEFAULT 'system';"))
-            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_direct_domains TEXT DEFAULT '';"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_proxy_domains TEXT DEFAULT '';"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_premium_domains TEXT DEFAULT '';"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_rules TEXT DEFAULT '';"))
@@ -90,8 +89,6 @@ async def init_db():
                 u_cols = [row[1] for row in u_res.fetchall()]
                 if "theme_mode" not in u_cols:
                     await conn.execute(text("ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'system';"))
-                if "custom_direct_domains" not in u_cols:
-                    await conn.execute(text("ALTER TABLE users ADD COLUMN custom_direct_domains TEXT DEFAULT '';"))
                 if "custom_proxy_domains" not in u_cols:
                     await conn.execute(text("ALTER TABLE users ADD COLUMN custom_proxy_domains TEXT DEFAULT '';"))
                 if "custom_premium_domains" not in u_cols:
@@ -106,6 +103,36 @@ async def init_db():
                 raise RuntimeError("SQLite schema initialization failed") from exc
 
         await migrate_source_ownership(conn)
+
+        # 自动将旧字段 custom_direct_domains 原地替换为自解释字段 fake_ip_bypass_domains
+        user_columns = await conn.run_sync(
+            lambda sync: {column["name"] for column in inspect(sync).get_columns("users")}
+        )
+        if "custom_direct_domains" in user_columns and "fake_ip_bypass_domains" not in user_columns:
+            await conn.execute(text("ALTER TABLE users RENAME COLUMN custom_direct_domains TO fake_ip_bypass_domains"))
+        elif "custom_direct_domains" in user_columns and "fake_ip_bypass_domains" in user_columns:
+            await conn.execute(text(
+                "UPDATE users SET fake_ip_bypass_domains = custom_direct_domains "
+                "WHERE (fake_ip_bypass_domains IS NULL OR fake_ip_bypass_domains = '') "
+                "AND custom_direct_domains IS NOT NULL AND custom_direct_domains != ''"
+            ))
+            await conn.execute(text("ALTER TABLE users DROP COLUMN custom_direct_domains"))
+        elif "fake_ip_bypass_domains" not in user_columns:
+            await conn.execute(text("ALTER TABLE users ADD COLUMN fake_ip_bypass_domains TEXT DEFAULT ''"))
+
+        has_old_setting = (await conn.execute(
+            text("SELECT 1 FROM settings WHERE key = 'custom_direct_domains'")
+        )).first()
+        if has_old_setting:
+            has_new_setting = (await conn.execute(
+                text("SELECT 1 FROM settings WHERE key = 'fake_ip_bypass_domains'")
+            )).first()
+            if not has_new_setting:
+                await conn.execute(text(
+                    "UPDATE settings SET key = 'fake_ip_bypass_domains' WHERE key = 'custom_direct_domains'"
+                ))
+            else:
+                await conn.execute(text("DELETE FROM settings WHERE key = 'custom_direct_domains'"))
         source_columns = await conn.run_sync(
             lambda sync: {column["name"] for column in inspect(sync).get_columns("sources")}
         )
