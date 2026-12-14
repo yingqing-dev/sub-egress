@@ -756,18 +756,25 @@ def build_clash_config(
         *premium_src_names,
         *([MANUAL_GROUP_NAME] if manual_names else []),
     }
+    covered_dyn_names = {
+        g["proxies"][0] for g in region_selectors if g.get("proxies")
+    }
+    deduped_standard_dyn = [n for n in standard_dyn_names if n not in covered_dyn_names]
     route_group_selectors = []
     for g in route_groups:
         target = g.get("default_target", "premium")
-        cand = _resolve_route_group_candidates(
-            target,
-            available_clash_targets,
-            [PREMIUM_GROUP_NAME, main_group_name, "DIRECT"],
-            main_tag=main_group_name,
-            premium_tag=PREMIUM_GROUP_NAME,
-            direct_tag="DIRECT",
-            extra_candidates=[*region_selector_names, *standard_dyn_names],
-        )
+        if target == MANUAL_GROUP_NAME:
+            cand = _dedupe_names([*manual_names, "DIRECT"])
+        else:
+            cand = _resolve_route_group_candidates(
+                target,
+                available_clash_targets,
+                [PREMIUM_GROUP_NAME, main_group_name, "DIRECT"],
+                main_tag=main_group_name,
+                premium_tag=PREMIUM_GROUP_NAME,
+                direct_tag="DIRECT",
+                extra_candidates=[*region_selector_names, *deduped_standard_dyn],
+            )
         route_group_selectors.append({
             "name": g["name"],
             "type": "select",
@@ -1080,17 +1087,24 @@ def build_singbox_config(
         *(g["tag"] for g in group_outbounds),
     }
     route_group_outbounds = []
+    covered_sb_dyn = {
+        g["proxies"][0] for g in region_selectors if g.get("proxies")
+    }
+    deduped_sb_dyn_tags = [t for t in standard_dyn_tags if t not in covered_sb_dyn]
     for g in route_groups:
         target = g.get("default_target", "premium")
-        cand = _resolve_route_group_candidates(
-            target,
-            available_sb_targets,
-            ["PREMIUM", "PROXY", "direct"],
-            main_tag="PROXY",
-            premium_tag="PREMIUM",
-            direct_tag="direct",
-            extra_candidates=[*region_selector_tags, *standard_dyn_tags],
-        )
+        if target == MANUAL_GROUP_NAME:
+            cand = ["direct"]
+        else:
+            cand = _resolve_route_group_candidates(
+                target,
+                available_sb_targets,
+                ["PREMIUM", "PROXY", "direct"],
+                main_tag="PROXY",
+                premium_tag="PREMIUM",
+                direct_tag="direct",
+                extra_candidates=[*region_selector_tags, *deduped_sb_dyn_tags],
+            )
         route_group_outbounds.append({
             "type": "selector",
             "tag": g["name"],

@@ -163,3 +163,40 @@ proxies:
     assert manual_group["proxies"] == ["[MC] 🌐 公司 WiFi", "DIRECT"]
     for g in config["proxy-groups"]:
         assert "[MC] 🌐 Tailnet 通道" not in g.get("proxies", [])
+
+
+def test_manual_route_group_is_manual_only_and_region_selector_dedupes_dynamic():
+    from app.builder import MANUAL_GROUP_NAME
+
+    nodes = [
+        {
+            "display_name": "[SD] 🇯🇵 JP-01",
+            "country_code": "JP",
+            "is_residential": False,
+            "config_json": {"type": "ss", "name": "jp-01", "server": "jp.example.test", "port": 443, "cipher": "aes-128-gcm", "password": "pw"},
+        },
+        {
+            "display_name": "[SD] 🇭🇰 HK-01",
+            "country_code": "HK",
+            "is_residential": False,
+            "config_json": {"type": "ss", "name": "hk-01", "server": "hk.example.test", "port": 443, "cipher": "aes-128-gcm", "password": "pw"},
+        },
+        {
+            "display_name": "[MC] 🌐 公司 WiFi",
+            "country_code": "OTHER",
+            "is_residential": False,
+            "config_json": {"type": "socks5", "name": "公司 WiFi", "server": "100.64.0.10", "port": 1080, "manual_only": True},
+        },
+    ]
+    custom_groups = [
+        {"name": "1️⃣ 公司内网", "enabled": True, "default_target": MANUAL_GROUP_NAME, "domains": ["git.example.test"]},
+        {"name": "2️⃣ 常规出海", "enabled": True, "default_target": "main", "domains": ["app.example.test"]},
+    ]
+    config = yaml.safe_load(build_clash_config(nodes, custom_route_groups=custom_groups, region_selector_countries="JP"))
+    groups = {g["name"]: g for g in config["proxy-groups"]}
+
+    assert groups["1️⃣ 公司内网"]["proxies"] == ["[MC] 🌐 公司 WiFi", "DIRECT"]
+    normal_proxies = groups["2️⃣ 常规出海"]["proxies"]
+    assert "[地区·日区] 🇯🇵 日本节点" in normal_proxies
+    assert "[动态·日区] 🇯🇵 日本最佳低延迟" not in normal_proxies
+    assert "[动态·港区] 🇭🇰 香港最佳低延迟" in normal_proxies

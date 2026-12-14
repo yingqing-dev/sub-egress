@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.9] - 2026-12-15
+### Changed
+- Scoped route group cards whose `default_target` is `[手动] 专用节点` strictly to manual-only nodes plus `DIRECT`, eliminating unrelated public/regional proxy clutter and intermediate selector nesting.
+- Deduplicated `[动态·XX]` dynamic groups from route group card candidates whenever the same region is already exposed via a `[地区·XX]` regional selector wrapper.
+
 ## [0.11.8] - 2026-12-15
 ### Added
 - Support native Mihomo `type: tailscale` proxy entries without requiring `server`/`port` in Clash YAML parsing and skip TCP ping checks for `tailscale` / hostless nodes.
