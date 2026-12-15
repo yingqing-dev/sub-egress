@@ -58,8 +58,7 @@ from .models import (
     SourceUserGrant,
     User,
 )
-from .parsers.clash import extract_subscription_extra_info, parse_clash_yaml
-from .parsers.singbox import parse_singbox_json
+from .parsers.clash import extract_subscription_extra_info
 from .parsers.uri import parse_subscription_text
 from .security import (
     API_TOKEN_PREFIX,
@@ -74,9 +73,14 @@ from .security import (
     verify_session_token,
 )
 from .syncer import (
+    INLINE_URI_SCHEMES,
     fetch_remote_subscription,
+    merge_source_nodes,
+    normalize_source_urls,
+    parse_payload_nodes,
     parse_userinfo_header,
     ping_single_node,
+    split_source_urls,
     sync_single_source,
 )
 from .version import VERSION
@@ -1478,10 +1482,7 @@ def _normalize_share_scope(share_scope: str | None, default: str = "all") -> str
     return val
 
 
-def _mask_source_url(url: str | None) -> str:
-    """Hide credentials/path in a subscription URL while keeping scheme+host for display."""
-    if not url:
-        return ""
+def _mask_single_url(url: str) -> str:
     if url.startswith("local://"):
         return url
     try:
@@ -1491,6 +1492,16 @@ def _mask_source_url(url: str | None) -> str:
     except ValueError:
         pass
     return url.split("?", 1)[0].split("#", 1)[0][:128] + "***"
+
+
+def _mask_source_url(url: str | None) -> str:
+    """Hide credentials/path in subscription URL(s) while keeping scheme+host for display."""
+    if not url:
+        return ""
+    urls = split_source_urls(url)
+    if not urls:
+        return ""
+    return "\n".join(_mask_single_url(item) for item in urls)
 
 
 def visible_sources_condition(
@@ -1633,7 +1644,7 @@ async def admin_create_source(
         created_by_user_id=admin.id,
         is_shared=True,
         name=payload.name.strip(),
-        url=payload.url.strip(),
+        url=normalize_source_urls(payload.url),
         source_type=payload.source_type or "auto",
         tier=tier,
         share_scope=share_scope,
@@ -1675,7 +1686,7 @@ async def admin_update_source(
     if payload.name is not None:
         src.name = payload.name.strip()
     if payload.url is not None:
-        new_url = payload.url.strip()
+        new_url = normalize_source_urls(payload.url)
         if new_url != src.url:
             src.url = new_url
             needs_sync = True
@@ -2187,77 +2198,89 @@ async def probe_subscription_source(
     payload: ProbeSourcePayload,
     user: Annotated[User, Depends(get_current_user)],
 ):
-    url = (payload.url or "").strip()
-    if not url:
+    urls = split_source_urls(payload.url)
+    if not urls:
         raise HTTPException(status_code=400, detail="订阅 URL 不能为空")
 
     suggested_name = ""
-    node_count = 0
+    node_batches: list[list[dict[str, Any]]] = []
     source_type = "auto"
     traffic_used = 0
     traffic_total = 0
+    has_userinfo = False
 
     try:
-        if url.startswith("anytls://"):
-            nodes = parse_subscription_text(url)
-            if not nodes:
-                raise HTTPException(status_code=400, detail="AnyTLS 链接格式无效")
-            return {"success": True, "suggested_name": nodes[0]["name"], "node_count": len(nodes), "source_type": "uri", "traffic_used": 0, "traffic_total": 0}
-        resp = await fetch_remote_subscription(url, timeout=10.0, max_attempts=2, backoff_seconds=())
-        # 1. 尝试从 Profile-Title 响应头解析
-        pt = resp.headers.get("profile-title") or resp.headers.get("Profile-Title")
-        if pt:
-            pt = pt.strip()
-            if pt.startswith("base64:"):
-                try:
-                    suggested_name = base64.b64decode(pt[7:]).decode("utf-8", errors="ignore").strip()
-                except Exception as exc:
-                    logger.debug("Failed to decode base64 profile-title: %s", exc)
-            else:
-                suggested_name = urllib.parse.unquote(pt).strip()
-
-        # 2. 尝试从 Content-Disposition 响应头解析
-        if not suggested_name:
-            cd = resp.headers.get("content-disposition") or resp.headers.get("Content-Disposition")
-            if cd:
-                m_utf8 = re.search(r"filename\*=UTF-8''([^;]+)", cd, re.IGNORECASE)
-                if m_utf8:
-                    suggested_name = urllib.parse.unquote(m_utf8.group(1)).strip()
-                else:
-                    m_std = re.search(r'filename="?([^";]+)"?', cd)
-                    if m_std:
-                        suggested_name = urllib.parse.unquote(m_std.group(1)).strip()
-
-        # 3. 提取流量信息
-        userinfo_header = resp.headers.get("subscription-userinfo") or resp.headers.get("Subscription-Userinfo")
-        if userinfo_header:
-            uinfo = parse_userinfo_header(userinfo_header)
-            traffic_used = (uinfo.get("upload") or 0) + (uinfo.get("download") or 0)
-            traffic_total = uinfo.get("total") or 0
-
-        # 4. 解析节点数量与格式
-        content = resp.text
-        nodes = parse_clash_yaml(content)
-        if nodes:
-            source_type = "clash"
-        else:
-            nodes = parse_singbox_json(content)
-            if nodes:
-                source_type = "singbox"
-            else:
-                nodes = parse_subscription_text(content)
-                if nodes:
+        for target_url in urls:
+            if target_url.lower().startswith(INLINE_URI_SCHEMES):
+                nodes = parse_subscription_text(target_url)
+                if not nodes:
+                    if len(urls) == 1:
+                        raise HTTPException(status_code=400, detail="节点协议链接格式无效")
+                    continue
+                if not suggested_name:
+                    suggested_name = nodes[0]["name"]
+                if source_type == "auto":
                     source_type = "uri"
-        node_count = len(nodes)
+                node_batches.append(nodes)
+                continue
+
+            try:
+                resp = await fetch_remote_subscription(target_url, timeout=10.0, max_attempts=2, backoff_seconds=())
+            except Exception as exc:
+                logger.debug("Probe subscription url failed: %s", exc)
+                continue
+
+            # 1. 尝试从 Profile-Title 响应头解析
+            if not suggested_name:
+                pt = resp.headers.get("profile-title") or resp.headers.get("Profile-Title")
+                if pt:
+                    pt = pt.strip()
+                    if pt.startswith("base64:"):
+                        try:
+                            suggested_name = base64.b64decode(pt[7:]).decode("utf-8", errors="ignore").strip()
+                        except Exception as exc:
+                            logger.debug("Failed to decode base64 profile-title: %s", exc)
+                    else:
+                        suggested_name = urllib.parse.unquote(pt).strip()
+
+            # 2. 尝试从 Content-Disposition 响应头解析
+            if not suggested_name:
+                cd = resp.headers.get("content-disposition") or resp.headers.get("Content-Disposition")
+                if cd:
+                    m_utf8 = re.search(r"filename\*=UTF-8''([^;]+)", cd, re.IGNORECASE)
+                    if m_utf8:
+                        suggested_name = urllib.parse.unquote(m_utf8.group(1)).strip()
+                    else:
+                        m_std = re.search(r'filename="?([^";]+)"?', cd)
+                        if m_std:
+                            suggested_name = urllib.parse.unquote(m_std.group(1)).strip()
+
+            # 3. 提取流量信息（同源多条 URL 仅采纳第一条有效额度，不重复累加）
+            if not has_userinfo:
+                userinfo_header = resp.headers.get("subscription-userinfo") or resp.headers.get("Subscription-Userinfo")
+                if userinfo_header:
+                    uinfo = parse_userinfo_header(userinfo_header)
+                    traffic_used = (uinfo.get("upload") or 0) + (uinfo.get("download") or 0)
+                    traffic_total = uinfo.get("total") or 0
+                    has_userinfo = True
+
+            # 4. 解析节点数量与格式
+            nodes, detected_type = parse_payload_nodes(resp.text)
+            if nodes:
+                if source_type == "auto":
+                    source_type = detected_type
+                node_batches.append(nodes)
 
     except HTTPException:
         raise
     except Exception as exc:
         logger.debug("Probe subscription failed: %s", exc)
 
-    # 5. 若无响应头名称，从 URL 域名提取友好默认名称
+    node_count = len(merge_source_nodes(node_batches))
+
+    # 5. 若无响应头名称，从首条 URL 域名提取友好默认名称
     if not suggested_name:
-        parsed_url = urllib.parse.urlparse(url)
+        parsed_url = urllib.parse.urlparse(urls[0])
         host = parsed_url.hostname or ""
         parts = [p.upper() for p in host.split(".") if p.lower() not in ("com", "net", "org", "cc", "cn", "io", "sub", "api", "www")]
         if parts:
@@ -2371,7 +2394,7 @@ async def create_source(
         created_by_user_id=user.id,
         is_shared=False,
         name=payload.name.strip(),
-        url=payload.url.strip(),
+        url=normalize_source_urls(payload.url),
         source_type=payload.source_type or "auto",
         tier=tier,
         share_scope="all",
@@ -2408,7 +2431,7 @@ async def update_source(
     if payload.name is not None:
         src.name = payload.name.strip()
     if payload.url is not None:
-        new_url = payload.url.strip()
+        new_url = normalize_source_urls(payload.url)
         if new_url != src.url:
             src.url = new_url
             needs_sync = True
@@ -2565,7 +2588,7 @@ async def ping_node_endpoint(
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
     
-    result = await ping_single_node(node.server, node.port, node.node_type)
+    result = await ping_single_node(node.server, node.port, node.node_type, config=node.config_json)
     node.latency = result["latency"]
     node.latency_status = result["status"]
     node.latency_updated_at = datetime.now(UTC)
@@ -2603,7 +2626,7 @@ async def batch_ping_nodes(
 
     async def worker(node: Node):
         async with sem:
-            res = await ping_single_node(node.server, node.port, node.node_type, timeout=2.5)
+            res = await ping_single_node(node.server, node.port, node.node_type, timeout=2.5, config=node.config_json)
             return node.id, res
 
     tasks = [worker(n) for n in nodes]

@@ -257,7 +257,7 @@ async def test_shared_source_whitelist_acl_and_admin_tier_updates(monkeypatch):
     async def noop_sync(source_id, db):
         return True
 
-    async def fake_ping(host, port, ntype, timeout=2.5):
+    async def fake_ping(host, port, ntype, timeout=2.5, **kwargs):
         return {"latency": 12.3, "status": "ok", "error": None}
 
     monkeypatch.setattr("app.api.sync_single_source", noop_sync)

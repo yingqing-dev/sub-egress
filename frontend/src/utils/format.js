@@ -12,7 +12,7 @@ export function formatDate(isoStr) {
   return d.toISOString().split('T')[0];
 }
 
-export function maskUrl(url) {
+function maskSingleUrl(url) {
   if (!url) return '';
   if (url.startsWith('local://')) return url;
   try {
@@ -21,6 +21,18 @@ export function maskUrl(url) {
   } catch {
     return url.substring(0, 30) + '...';
   }
+}
+
+export function maskUrl(url) {
+  if (!url) return '';
+  const lines = String(url)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return '';
+  const firstMasked = maskSingleUrl(lines[0]);
+  if (lines.length === 1) return firstMasked;
+  return `${firstMasked} (+${lines.length - 1} 条)`;
 }
 
 export function getTrafficPercent(src) {

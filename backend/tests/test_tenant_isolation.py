@@ -243,7 +243,7 @@ async def test_admin_shared_sources_management(monkeypatch):
 @pytest.mark.asyncio
 async def test_node_ping_tenant_isolation(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        async def mock_ping(h, p, t):
+        async def mock_ping(h, p, t, **kwargs):
             return {"latency": 45.0, "status": "ok", "error": None}
         monkeypatch.setattr("app.api.ping_single_node", mock_ping)
 

@@ -2,10 +2,12 @@ import asyncio
 import logging
 import os
 import re
+import ssl
 import time
 from datetime import UTC, datetime
 from typing import Any
 
+import certifi
 import httpx
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -121,6 +123,74 @@ def format_clean_node_name(source_code: str, orig_name: str, flag: str, is_res: 
     base = re.sub(r'^\s*[-_·]\s*', '', base)
     return f"[{source_code}] {flag} {base or f'节点-{idx:02d}'}"
 
+INLINE_URI_SCHEMES = (
+    "anytls://",
+    "vless://",
+    "vmess://",
+    "ss://",
+    "ssr://",
+    "trojan://",
+    "hysteria2://",
+    "hy2://",
+    "tuic://",
+)
+
+
+def split_source_urls(raw_url: str | None) -> list[str]:
+    """按行拆分单源配置的多个订阅/节点 URL，清理空行并按首次出现顺序去重。"""
+    if not raw_url:
+        return []
+    seen: set[str] = set()
+    urls: list[str] = []
+    for line in str(raw_url).splitlines():
+        cleaned = line.strip()
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        urls.append(cleaned)
+    return urls
+
+
+def normalize_source_urls(raw_url: str | None) -> str:
+    """规范化存储的源 URL 字符串（单行等价于 strip，多行用换行符连接）。"""
+    return "\n".join(split_source_urls(raw_url))
+
+
+def parse_payload_nodes(content: str) -> tuple[list[dict[str, Any]], str]:
+    """依次按 Clash YAML、Sing-box JSON、URI/Base64 解析节点并返回识别到的格式类型。"""
+    nodes = parse_clash_yaml(content)
+    if nodes:
+        return nodes, "clash"
+    nodes = parse_singbox_json(content)
+    if nodes:
+        return nodes, "singbox"
+    nodes = parse_subscription_text(content)
+    if nodes:
+        return nodes, "uri"
+    return [], "auto"
+
+
+def merge_source_nodes(node_lists: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """合并同一源多条 URL 解析出的节点列表，按 (type, server, port, name) 去重并保序。"""
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, int, str]] = set()
+    for nodes in node_lists:
+        for item in nodes:
+            ntype = str(item.get("type", "")).strip().lower()
+            server = str(item.get("server", "")).strip()
+            try:
+                port = int(item.get("port", 0) or 0)
+            except (TypeError, ValueError):
+                port = 0
+            orig_name = str(item.get("name", "")).strip()
+            dedupe_key = (ntype, server, port, orig_name)
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            merged.append(item)
+    return merged
+
+
 async def sync_single_source(source_id: int, session: AsyncSession) -> bool:
     stmt = select(Source).where(Source.id == source_id, Source.deleted_at.is_(None)).with_for_update()
     result = await session.execute(stmt)
@@ -134,25 +204,55 @@ async def sync_single_source(source_id: int, session: AsyncSession) -> bool:
     content = ""
     userinfo_header = None
     raw_nodes: list[dict[str, Any]] = []
+    partial_errors: list[str] = []
 
     try:
         if source.source_type == "local_yaml" or source.url.startswith("local://"):
             content = source.raw_content or ""
-        elif source.url.startswith("anytls://"):
-            content = source.url
+            raw_nodes, _ = parse_payload_nodes(content)
         else:
-            response = await fetch_remote_subscription(source.url, source_id=source_id)
-            content = response.text
-            userinfo_header = response.headers.get("subscription-userinfo")
+            urls = split_source_urls(source.url)
+            if not urls:
+                raise ValueError("Source URL is empty")
 
-        # Try Clash YAML first, then Sing-box JSON, then URI/Base64
-        raw_nodes = parse_clash_yaml(content)
-        if not raw_nodes:
-            raw_nodes = parse_singbox_json(content)
-        if not raw_nodes:
-            raw_nodes = parse_subscription_text(content)
+            fetched_contents: list[str] = []
+            node_batches: list[list[dict[str, Any]]] = []
+            for idx, target_url in enumerate(urls, 1):
+                try:
+                    if target_url.lower().startswith(INLINE_URI_SCHEMES):
+                        part_content = target_url
+                    else:
+                        response = await fetch_remote_subscription(target_url, source_id=source_id)
+                        part_content = response.text
+                        # 同一源多条 URL 共享同一套套餐额度，只采纳第一条有效 subscription-userinfo，绝不累加
+                        if not userinfo_header:
+                            userinfo_header = response.headers.get("subscription-userinfo")
+                    part_nodes, _ = parse_payload_nodes(part_content)
+                    if not part_nodes:
+                        raise ValueError("No valid proxy nodes extracted from payload")
+                    fetched_contents.append(part_content)
+                    node_batches.append(part_nodes)
+                except Exception as exc:
+                    if len(urls) == 1:
+                        raise
+                    partial_errors.append(f"URL #{idx}: {type(exc).__name__}: {str(exc)[:80]}")
+                    logger.warning(
+                        "Partial source URL sync failed (source_id=%s, url_index=%s/%s, error_type=%s)",
+                        source_id,
+                        idx,
+                        len(urls),
+                        type(exc).__name__,
+                    )
+
+            raw_nodes = merge_source_nodes(node_batches)
+            if len(fetched_contents) == 1:
+                content = fetched_contents[0]
+            elif fetched_contents:
+                content = "\n# --- sub-egress multi-url ---\n".join(fetched_contents)
 
         if not raw_nodes:
+            if partial_errors:
+                raise ValueError("; ".join(partial_errors))
             raise ValueError("No valid proxy nodes extracted from payload")
 
         # Serialize final node writes with deletion; a source may have been deleted during the fetch.
@@ -181,6 +281,7 @@ async def sync_single_source(source_id: int, session: AsyncSession) -> bool:
         source.code = source_code
         is_premium = getattr(source, "tier", "standard") == "premium"
 
+        used_display_names: set[str] = set()
         for idx, item in enumerate(raw_nodes, 1):
             orig_name = str(item.get("name", "")).strip()
             flag, code = detect_country(orig_name)
@@ -189,6 +290,11 @@ async def sync_single_source(source_id: int, session: AsyncSession) -> bool:
             port = int(item.get("port", 0))
 
             display_name = format_clean_node_name(source_code, orig_name, flag, is_premium, idx, ntype)
+            # 多协议合并时若不同协议节点原名完全一致，追加协议后缀避免内核同名冲突
+            if display_name in used_display_names:
+                candidate = f"{display_name} {ntype.upper()}"
+                display_name = candidate if candidate not in used_display_names else f"{candidate} #{idx}"
+            used_display_names.add(display_name)
 
             # 优先精确匹配 (server, port, ntype, orig_name)，其次匹配 (server, port, ntype)
             matched_node = None
@@ -229,7 +335,11 @@ async def sync_single_source(source_id: int, session: AsyncSession) -> bool:
             await session.delete(old_node)
 
         source.status = "healthy"
-        source.error_message = None
+        source.error_message = (
+            f"部分链接同步失败 ({len(partial_errors)}/{len(split_source_urls(source.url))}): {'; '.join(partial_errors)}"
+            if partial_errors
+            else None
+        )
         source.node_count = len(raw_nodes)
         source.last_sync_at = datetime.now(UTC)
         source.raw_content = content
@@ -272,12 +382,55 @@ async def background_sync_worker():
 
 # ==================== 后端定时巡检与延迟测速工作者 ====================
 
-async def ping_single_node(host: str, port: int, node_type: str, timeout: float = 2.5) -> dict[str, Any]:
+_TLS_MANDATORY_TYPES = {"anytls", "trojan"}
+_TLS_OPTIONAL_TCP_TYPES = {"vless", "vmess", "http", "https"}
+_SSL_VERIFY_CONTEXT: ssl.SSLContext | None = None
+
+
+def _get_ssl_verify_context() -> ssl.SSLContext:
+    global _SSL_VERIFY_CONTEXT
+    if _SSL_VERIFY_CONTEXT is None:
+        _SSL_VERIFY_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+    return _SSL_VERIFY_CONTEXT
+
+
+def _resolve_tls_verify_sni(host: str, node_type: str, config: dict[str, Any] | None) -> str | None:
+    """判断节点是否需要在测速时执行标准 TLS 证书握手校验，返回应使用的 SNI（无需校验时返回 None）。"""
+    if not isinstance(config, dict):
+        return None
+    if config.get("skip-cert-verify"):
+        return None
+    if config.get("reality-opts"):
+        return None
+    ntype = (node_type or "").strip().lower()
+    requires_tls = ntype in _TLS_MANDATORY_TYPES or (
+        ntype in _TLS_OPTIONAL_TCP_TYPES and bool(config.get("tls"))
+    )
+    if not requires_tls:
+        return None
+    sni = str(config.get("sni") or config.get("servername") or host or "").strip()
+    return sni or None
+
+
+async def ping_single_node(
+    host: str,
+    port: int,
+    node_type: str,
+    timeout: float = 2.5,
+    config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     if node_type.lower() == "tailscale" or not host or port <= 0:
         return {"latency": None, "status": "ok", "error": None}
+    sni = _resolve_tls_verify_sni(host, node_type, config)
     t0 = time.perf_counter()
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+        if sni:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, port, ssl=_get_ssl_verify_context(), server_hostname=sni),
+                timeout=timeout,
+            )
+        else:
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
         rtt = (time.perf_counter() - t0) * 1000.0
         writer.close()
         try:
@@ -285,6 +438,11 @@ async def ping_single_node(host: str, port: int, node_type: str, timeout: float 
         except Exception as exc:
             logger.debug("Connection close failed (error=%s)", type(exc).__name__)
         return {"latency": round(rtt, 1), "status": "ok", "error": None}
+    except ssl.SSLCertVerificationError as e:
+        detail = getattr(e, "verify_message", None) or str(e)
+        return {"latency": None, "status": "tls_error", "error": f"TLS cert verify failed: {detail}"}
+    except ssl.SSLError as e:
+        return {"latency": None, "status": "tls_error", "error": f"TLS handshake failed: {e}"}
     except ConnectionRefusedError:
         rtt = (time.perf_counter() - t0) * 1000.0
         if node_type == "hysteria2":
@@ -299,7 +457,11 @@ async def ping_source_nodes(source_id: int, timeout: float = 2.5, concurrency: i
     """针对指定数据源的节点执行后台异步并发测速"""
     try:
         async with AsyncSessionLocal() as session:
-            stmt = select(Node.id, Node.server, Node.port, Node.node_type).join(Source, Node.source_id == Source.id).where(Node.source_id == source_id, Source.deleted_at.is_(None))
+            stmt = (
+                select(Node.id, Node.server, Node.port, Node.node_type, Node.config_json)
+                .join(Source, Node.source_id == Source.id)
+                .where(Node.source_id == source_id, Source.deleted_at.is_(None))
+            )
             res = await session.execute(stmt)
             node_items = res.all()
             if not node_items:
@@ -307,12 +469,12 @@ async def ping_source_nodes(source_id: int, timeout: float = 2.5, concurrency: i
 
             sem = asyncio.Semaphore(concurrency)
 
-            async def worker(nid: int, host: str, port: int, ntype: str):
+            async def worker(nid: int, host: str, port: int, ntype: str, cfg: dict[str, Any] | None):
                 async with sem:
-                    ping_res = await ping_single_node(host, port, ntype, timeout=timeout)
+                    ping_res = await ping_single_node(host, port, ntype, timeout=timeout, config=cfg)
                     return nid, ping_res
 
-            results = await asyncio.gather(*(worker(nid, s, p, t) for nid, s, p, t in node_items))
+            results = await asyncio.gather(*(worker(nid, s, p, t, cfg) for nid, s, p, t, cfg in node_items))
             now = datetime.now(UTC)
             for nid, ping_res in results:
                 await session.execute(
@@ -332,7 +494,11 @@ async def ping_source_nodes(source_id: int, timeout: float = 2.5, concurrency: i
 async def ping_all_nodes(timeout: float = 2.5, concurrency: int = 20):
     """全量节点后台巡检测速，使用原子 update 防范并发 StaleDataError"""
     async with AsyncSessionLocal() as session:
-        stmt = select(Node.id, Node.server, Node.port, Node.node_type).join(Source, Node.source_id == Source.id).where(Source.deleted_at.is_(None))
+        stmt = (
+            select(Node.id, Node.server, Node.port, Node.node_type, Node.config_json)
+            .join(Source, Node.source_id == Source.id)
+            .where(Source.deleted_at.is_(None))
+        )
         res = await session.execute(stmt)
         node_items = res.all()
         if not node_items:
@@ -340,12 +506,12 @@ async def ping_all_nodes(timeout: float = 2.5, concurrency: int = 20):
 
         sem = asyncio.Semaphore(concurrency)
 
-        async def worker(nid: int, host: str, port: int, ntype: str):
+        async def worker(nid: int, host: str, port: int, ntype: str, cfg: dict[str, Any] | None):
             async with sem:
-                ping_res = await ping_single_node(host, port, ntype, timeout=timeout)
+                ping_res = await ping_single_node(host, port, ntype, timeout=timeout, config=cfg)
                 return nid, ping_res
 
-        results = await asyncio.gather(*(worker(nid, s, p, t) for nid, s, p, t in node_items))
+        results = await asyncio.gather(*(worker(nid, s, p, t, cfg) for nid, s, p, t, cfg in node_items))
         now = datetime.now(UTC)
         for nid, ping_res in results:
             await session.execute(

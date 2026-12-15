@@ -309,6 +309,7 @@ export default {
         return `${lat} ms`;
       }
       const st = getNodeStatus(id);
+      if (st === 'tls_error') return '证书异常';
       if (st === 'timeout') return '超时';
       if (st === 'refused') return '拒绝';
       if (st && st !== 'ok') return '不可达';

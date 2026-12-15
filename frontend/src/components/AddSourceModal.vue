@@ -26,11 +26,11 @@
                 <i class="fa-solid fa-spinner fa-spin"></i> 正在智能探测名称与节点...
               </span>
             </label>
-            <input v-model="form.url" 
-                   @blur="triggerProbe"
-                   type="text" 
-                   placeholder="https://... 或 ss://... (粘贴后自动识别名称)" 
-                   class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-500">
+            <textarea v-model="form.url" 
+                      @blur="triggerProbe"
+                      rows="2"
+                      placeholder="https://... 或 ss://...（同一供应商多协议链接可每行一条，流量仅统计一次）" 
+                      class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-500 resize-y"></textarea>
             
             <!-- 探测成功反馈提示 -->
             <div v-if="probeInfo" class="mt-1.5 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center justify-between">
@@ -98,7 +98,11 @@ export default {
     const triggerProbe = async () => {
       const targetUrl = (form.value.url || '').trim();
       if (!targetUrl || targetUrl.length < 8) return;
-      if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) return;
+      const hasHttpLine = targetUrl
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .some((line) => line.startsWith('http://') || line.startsWith('https://'));
+      if (!hasHttpLine) return;
 
       isProbing.value = true;
       try {
