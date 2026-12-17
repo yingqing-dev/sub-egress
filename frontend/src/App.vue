@@ -175,8 +175,9 @@
       <!-- 个人安全中心弹窗 (通行密钥与密码) -->
       <UserSecurityModal 
         :visible="showSecurityModal"
+        :open-identities="openIdentities"
         :user="currentUser"
-        @close="showSecurityModal = false"
+        @close="showSecurityModal = false; openIdentities = false"
         @user-updated="fetchCurrentUser"
       />
 
@@ -261,6 +262,7 @@ export default {
     const settingsInitialTab = ref('rules');
     const routingRefreshKey = ref(0);
     const showSecurityModal = ref(false);
+    const openIdentities = ref(false);
     const showAdminModal = ref(false);
     const showAddModal = ref(false);
     const savingSettings = ref(false);
@@ -532,7 +534,21 @@ export default {
         const urlParams = new URLSearchParams(window.location.search);
         const msg = urlParams.get('msg');
         const err = urlParams.get('error');
-        if (msg === 'github_linked') {
+        if (msg === 'profile_updated' || err?.startsWith('profile_')) {
+          openIdentities.value = true;
+          showSecurityModal.value = true;
+          if (msg === 'profile_updated') {
+            globalNotification.value = { type: 'success', text: '账号资料已更新。' };
+          } else {
+            globalNotification.value = { type: 'error', text: err === 'profile_mismatch' ? '授权账号与原绑定不一致，未更新资料。' : '未取得新资料，原绑定已保留。' };
+          }
+        } else if (msg === 'oidc_linked') {
+          globalNotification.value = { type: 'success', text: '统一登录已绑定到当前账号。' };
+        } else if (err === 'oidc_conflict') {
+          globalNotification.value = { type: 'error', text: '已有其他绑定，未更改账号关联。' };
+        } else if (err === 'oidc_cancelled' || err === 'oidc_invalid') {
+          globalNotification.value = { type: 'error', text: '绑定已取消或验证未通过，原有登录方式不受影响。' };
+        } else if (msg === 'github_linked') {
           globalNotification.value = { type: 'success', text: '🎉 成功绑定 GitHub 账号！下次可直接通过 GitHub 免密登录。' };
           showSecurityModal.value = true;
         } else if (msg === 'authentik_linked') {
@@ -572,6 +588,7 @@ export default {
       routingRefreshKey,
       openSettingsModal,
       showSecurityModal,
+      openIdentities,
       showAdminModal,
       savingSettings,
       showAddModal,

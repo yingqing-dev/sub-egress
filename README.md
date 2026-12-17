@@ -122,6 +122,16 @@ Windows 可改用 `.venv\\Scripts\\activate` 并设置相应的 `PYTHONPATH`。�
 
 ---
 
+#### 可选的标准 OIDC 登录
+
+配置 `OIDC_ISSUER`（与发现文档的 HTTPS issuer 完全一致）、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 和 `OIDC_REDIRECT_URI`（例如 `https://sub.example.com/api/auth/oidc/callback`）。在提供方注册机密客户端，精确登记此回调，启用授权码、PKCE S256、RS256 和 `openid`。Kubernetes 示例从 `sub-egress-oidc` Secret 读取同名键；不要提交真实密钥。配置不完整时隐藏统一登录入口。代理和应用访问日志不应记录回调查询字符串。
+
+先用原账号登录，在账号安全的第三方登录中绑定，随后使用「统一登录 (OIDC)」。只按已验证的发行方与主体匹配，不按用户名、邮箱自动合并或创建账号。切换发行方或撤销旧登录前，先确认本地密码或通行密钥可用。
+
+`OIDC_DISPLAY_NAME` 可定制登录按钮名称。`IDENTITY_PROFILE_SYNC=true` 启用第三方登录卡片的「同步完整资料」，默认不开启。普通 OIDC 登录仍只请求 `openid`；主动同步才申请 `openid profile email groups client_groups`，GitHub 同步申请 `read:user user:email read:org`。授权必须对应已绑定的原身份。同步后本人可在网页展开详情，查看最近一次快照、字段来源与经过筛选的 JSON；不会存储访问令牌。取消不解除绑定，解除绑定会移除此快照。提供方可能不支持个别范围。
+
+`OIDC_PROFILE_MAPPING` 示例：`display_name=custom.realName,username=account,email=emails.0.value,avatar=photo_url`。只影响展示，不参与账号匹配或权限判定。OIDC 头像限定为与发行方同源的 HTTPS 地址，GitHub 只接受官方头像域名。映射在下次同步后生效。
+
 ### 方式 4：Kubernetes / K3s 生产集群部署 (PostgreSQL 18)
 生产环境推荐依托外部 PostgreSQL 18 并使用项目自带的 [`k8s/`](k8s/) 清单：
 ```bash

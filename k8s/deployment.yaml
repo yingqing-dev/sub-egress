@@ -50,6 +50,18 @@ spec:
             # Optional: route GitHub OAuth calls through an outbound proxy.
             # - name: GITHUB_PROXY
             #   value: "http://proxy.example.com:7897"
+            - name: IDENTITY_PROFILE_SYNC
+              value: "false"
+            - name: OIDC_DISPLAY_NAME
+              value: "统一登录"
+            - name: OIDC_ISSUER
+              valueFrom: { secretKeyRef: { name: sub-egress-oidc, key: OIDC_ISSUER, optional: true } }
+            - name: OIDC_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: sub-egress-oidc, key: OIDC_CLIENT_ID, optional: true } }
+            - name: OIDC_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: sub-egress-oidc, key: OIDC_CLIENT_SECRET, optional: true } }
+            - name: OIDC_REDIRECT_URI
+              valueFrom: { secretKeyRef: { name: sub-egress-oidc, key: OIDC_REDIRECT_URI, optional: true } }
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

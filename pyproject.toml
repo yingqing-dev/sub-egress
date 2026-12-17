@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sub-egress"
-version = "0.11.11"
+version = "0.12.2"
 description = "Modern outbound gateway and multi-core subscription aggregation hub with binary selector design"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -19,6 +19,7 @@ dependencies = [
     "asyncpg>=0.30.0",
     "aiosqlite>=0.20.0",
     "httpx>=0.28.0",
+    "authlib>=1.9.11,<2",
     "certifi>=2026.10.19",
     "opentelemetry-api>=1.45.1",
     "pyyaml>=6.0.2",
@@ -52,4 +53,4 @@ include = ["app*"]
 [tool.uv]
 # Initial dependency snapshot: at least three months old, except approved or security-fixed packages.
 exclude-newer = "2026-08-10T00:00:00+08:00"
-exclude-newer-package = { fastapi = "2026-11-10T00:00:00+08:00", ruff = "2026-11-10T00:00:00+08:00", certifi = "2026-11-10T00:00:00+08:00", opentelemetry-api = "2026-11-10T00:00:00+08:00" }
+exclude-newer-package = { fastapi = "2026-11-10T00:00:00+08:00", ruff = "2026-11-10T00:00:00+08:00", certifi = "2026-11-10T00:00:00+08:00", opentelemetry-api = "2026-11-10T00:00:00+08:00", authlib = "2026-12-15T00:00:00+08:00", joserfc = "2026-12-15T00:00:00+08:00" }

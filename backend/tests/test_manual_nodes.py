@@ -79,6 +79,18 @@ def test_manual_socks5_node_is_only_in_manual_group():
         assert manual["display_name"] not in _collect_members(groups, group_name)
     assert "DOMAIN-SUFFIX,intranet.example.com,[手动] 专用节点" in config["rules"]
 
+    # 即使存在承接手动节点的分流卡片，只要仍有规则直接指向 [手动] 专用节点，也必须保留该组
+    config_with_card_and_rule = yaml.safe_load(build_clash_config(
+        [standard, manual],
+        custom_rules=["DOMAIN-SUFFIX,intranet.example.com,[手动] 专用节点"],
+        custom_route_groups=[
+            {"name": "1️⃣ 公司内网", "enabled": True, "default_target": MANUAL_GROUP_NAME, "domains": ["git.example.test"]},
+        ],
+    ))
+    groups_both = {group["name"]: group for group in config_with_card_and_rule["proxy-groups"]}
+    assert MANUAL_GROUP_NAME in groups_both
+    assert groups_both["1️⃣ 公司内网"]["proxies"] == [manual["display_name"], "DIRECT"]
+
 
 def test_manual_nodes_never_enter_dynamic_groups():
     manual = _ss_node("[MC] 公司 WiFi", "100.113.13.25", manual_only=True)

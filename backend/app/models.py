@@ -104,6 +104,7 @@ class OAuthIdentity(Base):
     provider = Column(String(64), nullable=False)
     issuer = Column(String(255), nullable=False)
     subject = Column(String(255), nullable=False)
+    profile = Column(JSON, nullable=True)
     created_at = Column(UTCDateTime, default=utc_now, nullable=False)
     __table_args__ = (UniqueConstraint("issuer", "subject", name="uq_oauth_identity_issuer_subject"),)
     user = relationship("User", back_populates="identities")

@@ -523,6 +523,52 @@ def extract_source_groups(raw_nodes: list[dict[str, Any]]) -> list[dict[str, Any
     return source_groups
 
 
+def _is_zero_bandwidth(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return value <= 0
+    if isinstance(value, str):
+        stripped = value.strip().lower()
+        if not stripped:
+            return True
+        num = stripped.split()[0]
+        try:
+            return float(num) <= 0
+        except ValueError:
+            return False
+    return False
+
+
+def _sanitize_clash_proxy(node_cfg: dict[str, Any], *, for_stash: bool = False) -> dict[str, Any]:
+    """清理上游透传的脏字段，并在 Stash 模式下移除 Mihomo 专属/不兼容字段。"""
+    cleaned = {k: v for k, v in node_cfg.items() if v is not None}
+    ntype = str(cleaned.get("type") or "").strip().lower()
+
+    if ntype == "anytls":
+        # AnyTLS 协议中 padding-scheme 由服务端下发，客户端出站透传多行字符串会导致严格解析器失败
+        cleaned.pop("padding-scheme", None)
+    elif ntype == "hysteria2":
+        if "up" in cleaned and _is_zero_bandwidth(cleaned.get("up")):
+            cleaned.pop("up", None)
+        if "down" in cleaned and _is_zero_bandwidth(cleaned.get("down")):
+            cleaned.pop("down", None)
+    elif ntype == "vless":
+        if str(cleaned.get("network") or "").strip().lower() == "xhttp":
+            xhttp_opts = cleaned.get("xhttp-opts")
+            if not isinstance(xhttp_opts, dict) or not xhttp_opts:
+                cleaned["xhttp-opts"] = {"mode": "auto"}
+        if for_stash:
+            cleaned.pop("alterId", None)
+            cleaned.pop("cipher", None)
+    elif ntype == "tailscale" and for_stash:
+        cleaned.pop("state-dir", None)
+
+    return cleaned
+
+
 def build_clash_config(
     raw_nodes: list[dict[str, Any]],
     mixed_port: int = 7897,
@@ -534,31 +580,37 @@ def build_clash_config(
     custom_premium_domains: list[str] = None,
     custom_route_groups: list[dict[str, Any]] | None = None,
     region_selector_countries: str | list[str] | set[str] | None = DEFAULT_REGION_SELECTOR_COUNTRIES,
+    client: str = "clash",
 ) -> str:
     """
-    Builds a clean, production-grade Mihomo / ClashMeta YAML configuration with:
+    Builds a clean, production-grade Mihomo / ClashMeta (or Stash) YAML configuration with:
     - Primary mixed port (default 7897) for general traffic & TUN bound to [{mixed_port}] 主出站 (standard nodes)
     - Dedicated 精选高级 selector for AI & high-risk domains (premium nodes)
-    - Secondary listeners mixed port (default 7898) directly bound to [{terminal_port}] 副出站 (standard nodes)
-    - Explicit GLOBAL selector defaulting to [{mixed_port}] 主出站 to avoid accidental premium burn in global mode
+    - Secondary listeners mixed port (default 7898) directly bound to [{terminal_port}] 副出站 (standard nodes, Clash/Mihomo only)
+    - Explicit GLOBAL selector defaulting to [{mixed_port}] 主出站 to avoid accidental premium burn in global mode (Clash/Mihomo only)
     """
+    for_stash = (client or "clash").strip().lower() == "stash"
     main_group_name = f"[{mixed_port}] 主出站"
     terminal_group_name = f"[{terminal_port}] 副出站"
 
     if not raw_nodes:
         dummy_node = {"name": "DIRECT", "type": "direct"}
+        empty_groups = [
+            {"name": main_group_name, "type": "select", "proxies": ["DIRECT"]},
+            {"name": PREMIUM_GROUP_NAME, "type": "select", "proxies": [main_group_name, "DIRECT"]},
+        ]
+        if not for_stash:
+            empty_groups.extend([
+                {"name": terminal_group_name, "type": "select", "proxies": ["DIRECT"]},
+                {"name": "GLOBAL", "type": "select", "proxies": [main_group_name, PREMIUM_GROUP_NAME, terminal_group_name, "DIRECT"]},
+            ])
         config = {
             "mixed-port": mixed_port,
             "allow-lan": True,
             "mode": "rule",
             "log-level": "info",
             "proxies": [dummy_node],
-            "proxy-groups": [
-                {"name": main_group_name, "type": "select", "proxies": ["DIRECT"]},
-                {"name": PREMIUM_GROUP_NAME, "type": "select", "proxies": [main_group_name, "DIRECT"]},
-                {"name": terminal_group_name, "type": "select", "proxies": ["DIRECT"]},
-                {"name": "GLOBAL", "type": "select", "proxies": [main_group_name, PREMIUM_GROUP_NAME, terminal_group_name, "DIRECT"]},
-            ],
+            "proxy-groups": empty_groups,
             "rules": [f"MATCH,{main_group_name}"]
         }
         return yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
@@ -605,6 +657,7 @@ def build_clash_config(
             mapped = scoped_name_map.get((src_key, raw_target)) or global_name_map.get(raw_target)
             if mapped:
                 node_cfg["dialer-proxy"] = mapped
+        node_cfg = _sanitize_clash_proxy(node_cfg, for_stash=for_stash)
         node_cfg["name"] = display_name
         proxies_list.append(node_cfg)
         if dialer_only:
@@ -636,7 +689,7 @@ def build_clash_config(
             "url": g["url"],
             "interval": g["interval"],
         }
-        if "tolerance" in g:
+        if g["type"] == "url-test" and "tolerance" in g:
             grp["tolerance"] = g["tolerance"]
         sub_groups.append(grp)
 
@@ -748,7 +801,7 @@ def build_clash_config(
         "DIRECT",
         main_group_name,
         PREMIUM_GROUP_NAME,
-        terminal_group_name,
+        *([terminal_group_name] if not for_stash else []),
         *region_selector_names,
         *standard_dyn_names,
         *standard_src_names,
@@ -780,17 +833,6 @@ def build_clash_config(
             "type": "select",
             "proxies": cand,
         })
-
-    full_groups = [
-        main_selector,
-        PREMIUM_GROUP_NAME and premium_selector,
-        terminal_selector,
-        global_selector,
-        *([manual_selector] if manual_selector else []),
-        *route_group_selectors,
-        *region_selectors,
-        *sub_groups,
-    ]
 
     # 构造双端口监听器
     listeners = [
@@ -868,24 +910,58 @@ def build_clash_config(
     for r in DEFAULT_RULES:
         rules.append(_expand_rule_targets(r))
 
-    config = {
-        "mixed-port": mixed_port,
-        "allow-lan": True,
-        "mode": "rule",
-        "log-level": "info",
-        "ipv6": False,
-        "unified-delay": True,
-        "tcp-concurrent": True,
-        "find-process-mode": "strict",
-        "profile": {"store-selected": True},
-        "sniffer": DEFAULT_SNIFFER_CONFIG,
-        "tun": copy.deepcopy(DEFAULT_TUN_CONFIG),
-        "listeners": listeners,
-        "dns": dns_cfg,
-        "proxies": proxies_list,
-        "proxy-groups": full_groups,
-        "rules": rules
-    }
+    # 若已有分流卡片承接全部手动节点，且没有任何规则直接引用 [手动] 专用节点，则省略该孤立收纳组。
+    has_manual_route_card = any(g.get("default_target") == MANUAL_GROUP_NAME for g in route_groups)
+    manual_group_referenced_in_rules = any(
+        MANUAL_GROUP_NAME in [part.strip() for part in r.split(",")]
+        for r in rules
+    )
+    include_manual_selector = bool(
+        manual_selector and (not has_manual_route_card or manual_group_referenced_in_rules)
+    )
+
+    full_groups = [
+        main_selector,
+        PREMIUM_GROUP_NAME and premium_selector,
+        *([terminal_selector, global_selector] if not for_stash else []),
+        *([manual_selector] if include_manual_selector else []),
+        *route_group_selectors,
+        *region_selectors,
+        *sub_groups,
+    ]
+
+    if for_stash:
+        config = {
+            "mixed-port": mixed_port,
+            "allow-lan": True,
+            "mode": "rule",
+            "log-level": "info",
+            "ipv6": False,
+            "profile": {"store-selected": True},
+            "dns": dns_cfg,
+            "proxies": proxies_list,
+            "proxy-groups": full_groups,
+            "rules": rules,
+        }
+    else:
+        config = {
+            "mixed-port": mixed_port,
+            "allow-lan": True,
+            "mode": "rule",
+            "log-level": "info",
+            "ipv6": False,
+            "unified-delay": True,
+            "tcp-concurrent": True,
+            "find-process-mode": "strict",
+            "profile": {"store-selected": True},
+            "sniffer": DEFAULT_SNIFFER_CONFIG,
+            "tun": copy.deepcopy(DEFAULT_TUN_CONFIG),
+            "listeners": listeners,
+            "dns": dns_cfg,
+            "proxies": proxies_list,
+            "proxy-groups": full_groups,
+            "rules": rules,
+        }
 
     return yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
 

@@ -108,6 +108,11 @@
               </div>
             </button>
 
+            <a v-if="oidc.enabled" href="/api/auth/oidc/start"
+               class="flex items-center justify-center gap-2 rounded-xl bg-blue-600 p-3.5 text-sm font-bold text-white hover:bg-blue-700">
+              <i class="fa-solid fa-right-to-bracket"></i>{{ oidc.name }} 登录
+            </a>
+
             <!-- 卡片 2: 第三方统一登录 (Authentik SSO) -->
             <a href="/outpost.goauthentik.io/start?rd=/api/auth/sso/callback" 
                class="group text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/40 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-800 transition-all flex flex-col justify-between cursor-pointer">
@@ -127,7 +132,8 @@
 
             <!-- 卡片 3: GitHub 登录 (跨双列) -->
             <a href="/api/auth/github/start?mode=login" 
-               class="group sm:col-span-2 text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 transition-all flex items-center justify-between cursor-pointer">
+               :class="{ 'sm:col-span-2': !oidc.enabled }"
+               class="group text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 transition-all flex items-center justify-between cursor-pointer">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-950 text-white flex items-center justify-center text-base group-hover:scale-105 transition-transform">
                   <i class="fa-brands fa-github"></i>
@@ -218,6 +224,7 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue';
+import { useOidc } from './useOidc.js';
 
 // 辅助 Base64URL 转换函数
 function bufferToBase64url(buffer) {
@@ -432,7 +439,11 @@ export default {
         githubUser.value = params.get('gh_user') || '';
       }
       const err = params.get('error');
-      if (err === 'sso_unauthorized' || err === 'sso_failed') {
+      if (err === 'oidc_unlinked') {
+        errorMessage.value = '请先用原账号登录，在账号安全的第三方登录中绑定统一登录。';
+      } else if (err === 'oidc_cancelled' || err === 'oidc_invalid' || err === 'session_expired') {
+        errorMessage.value = '统一登录已取消或验证未通过，请重新登录。';
+      } else if (err === 'sso_unauthorized' || err === 'sso_failed') {
         errorMessage.value = '⚠️ 第三方单点登录授权未通过，请检查 Authentik 账号状态或使用账号密码登录';
       } else if (err === 'account_disabled') {
         errorMessage.value = '⚠️ 该第三方关联账号已被管理员禁用，请联系管理员处理';
@@ -447,6 +458,7 @@ export default {
     });
 
     return {
+      oidc: useOidc(),
       currentStep,
       githubUser,
       pendingToken,

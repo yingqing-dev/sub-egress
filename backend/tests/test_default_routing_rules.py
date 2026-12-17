@@ -196,6 +196,7 @@ def test_manual_route_group_is_manual_only_and_region_selector_dedupes_dynamic()
     groups = {g["name"]: g for g in config["proxy-groups"]}
 
     assert groups["1️⃣ 公司内网"]["proxies"] == ["[MC] 🌐 公司 WiFi", "DIRECT"]
+    assert MANUAL_GROUP_NAME not in groups
     normal_proxies = groups["2️⃣ 常规出海"]["proxies"]
     assert "[地区·日区] 🇯🇵 日本节点" in normal_proxies
     assert "[动态·日区] 🇯🇵 日本最佳低延迟" not in normal_proxies

@@ -24,9 +24,11 @@ from fastapi import (
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from . import identity_profile, oidc
 from .auth_webauthn import (
     encode_b64url,
     generate_challenge,
@@ -99,25 +101,34 @@ async def github_oauth_start(request: Request, db: Annotated[AsyncSession, Depen
     client_id = os.getenv("GITHUB_CLIENT_ID")
     if not client_id or not os.getenv("GITHUB_CLIENT_SECRET") or not os.getenv("GITHUB_REDIRECT_URI"):
         raise HTTPException(status_code=503, detail="GitHub OAuth 尚未配置")
-    if mode not in {"login", "link"}:
+    if mode not in {"login", "link", "refresh"} or (mode == "refresh" and not identity_profile.enabled()):
         raise HTTPException(status_code=400, detail="OAuth mode 无效")
     state = secrets.token_urlsafe(32)
     local_user_id = None
-    if mode == "link":
-        local_user = await get_current_user_optional(request, db, request.cookies.get("sub_egress_session"))
+    if mode in {"link", "refresh"}:
+        if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            raise HTTPException(403, "请在账号安全页面发起绑定")
+        local_user = await interactive_cookie_user(request, db)
         if not local_user:
             raise HTTPException(status_code=401, detail="绑定 GitHub 前请先登录")
         local_user_id = local_user.id
     signed_state = create_session_token({"oauth_state": state, "mode": mode, "user_id": local_user_id}, SECRET_KEY, 600)
-    response = RedirectResponse("https://github.com/login/oauth/authorize?" + urllib.parse.urlencode({"client_id": client_id, "redirect_uri": os.environ["GITHUB_REDIRECT_URI"], "scope": "read:user", "state": state}), status_code=302)
+    scope = identity_profile.GITHUB_SCOPES if mode == "refresh" else "read:user"
+    response = RedirectResponse("https://github.com/login/oauth/authorize?" + urllib.parse.urlencode({"client_id": client_id, "redirect_uri": os.environ["GITHUB_REDIRECT_URI"], "scope": scope, "state": state}), status_code=302)
     response.set_cookie("github_oauth_state", signed_state, httponly=True, secure=True, samesite="lax", max_age=600, path="/")
     return response
 
 @router.get("/api/auth/github/callback", include_in_schema=False)
-async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, Depends(get_db)], code: str, state: str, github_oauth_state: Annotated[str | None, Cookie()] = None):
+async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, Depends(get_db)], state: str, code: str = "", github_oauth_state: Annotated[str | None, Cookie()] = None):
     state_data = verify_session_token(github_oauth_state or "", SECRET_KEY)
-    if not state_data or not secrets.compare_digest(state_data.get("oauth_state", ""), state):
+    if not state_data or not state or not state.isascii() or not secrets.compare_digest(state_data.get("oauth_state", ""), state):
         raise HTTPException(status_code=400, detail="GitHub OAuth state 无效或已过期")
+
+    refresh = state_data.get("mode") == "refresh"
+    if not code or request.query_params.get("error") or (refresh and not identity_profile.enabled()):
+        response = RedirectResponse("/?error=profile_cancelled" if refresh else "/login?error=github_token_rejected", status_code=302)
+        response.delete_cookie("github_oauth_state", path="/")
+        return response
 
     github_proxy = os.getenv("GITHUB_PROXY") or os.getenv("OUTBOUND_PROXY")
 
@@ -136,7 +147,7 @@ async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, De
             token_response.raise_for_status()
             access_token = token_response.json().get("access_token")
             if not access_token:
-                response = RedirectResponse("/login?error=github_token_rejected", status_code=302)
+                response = RedirectResponse("/?error=profile_unavailable" if refresh else "/login?error=github_token_rejected", status_code=302)
                 response.delete_cookie("github_oauth_state", path="/")
                 return response
             profile_response = await client.get(
@@ -146,17 +157,26 @@ async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, De
             profile_response.raise_for_status()
             profile = profile_response.json()
     except Exception:
-        response = RedirectResponse("/login?error=github_network_error", status_code=302)
+        response = RedirectResponse("/?error=profile_unavailable" if refresh else "/login?error=github_network_error", status_code=302)
         response.delete_cookie("github_oauth_state", path="/")
         return response
 
     subject = str(profile["id"])
     identity_result = await db.execute(select(OAuthIdentity).where(OAuthIdentity.issuer == GITHUB_OAUTH_ISSUER, OAuthIdentity.subject == subject))
     identity = identity_result.scalar_one_or_none()
-    if state_data.get("mode") == "link":
-        user = await db.get(User, state_data.get("user_id"))
-        if not user or not user.is_active:
+    granted = profile_response.headers.get("x-oauth-scopes", token_response.json().get("scope"))
+    scopes = granted.replace(",", " ").split() if isinstance(granted, str) else None
+    details = identity_profile.snapshot("github", GITHUB_OAUTH_ISSUER, profile, scopes)
+    if not refresh:
+        details["requested"] = ["read:user"]
+    if state_data.get("mode") in {"link", "refresh"}:
+        user = await interactive_cookie_user(request, db)
+        if not user or user.id != state_data.get("user_id"):
             response = RedirectResponse("/login?error=session_expired", status_code=302)
+            response.delete_cookie("github_oauth_state", path="/")
+            return response
+        if refresh and (not identity or identity.user_id != user.id or identity.provider != "github"):
+            response = RedirectResponse("/?error=profile_mismatch", status_code=302)
             response.delete_cookie("github_oauth_state", path="/")
             return response
         if identity and identity.user_id != user.id:
@@ -166,12 +186,33 @@ async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, De
         if not identity:
             identity = OAuthIdentity(user_id=user.id, provider="github", issuer=GITHUB_OAUTH_ISSUER, subject=subject)
             db.add(identity)
-        if not user.oauth_provider:
+        if refresh:
+            await db.rollback()
+            async with httpx.AsyncClient(proxy=github_proxy, timeout=10, headers={"User-Agent": "sub-egress"}) as client:
+                try:
+                    async with asyncio.timeout(25):
+                        await identity_profile.github_extras(client, {"Authorization": f"Bearer {access_token}"}, details)
+                except TimeoutError:
+                    return RedirectResponse("/?error=profile_unavailable", status_code=302)
+            user = await interactive_cookie_user(request, db)
+            if not user or user.id != state_data["user_id"]:
+                return RedirectResponse("/login?error=session_expired", status_code=302)
+            identity = await db.scalar(select(OAuthIdentity).where(
+                OAuthIdentity.user_id == user.id, OAuthIdentity.provider == "github",
+                OAuthIdentity.issuer == GITHUB_OAUTH_ISSUER, OAuthIdentity.subject == subject
+            ).with_for_update())
+            if not identity:
+                return RedirectResponse("/?error=profile_mismatch", status_code=302)
+            identity.profile = details
+        elif not identity.profile:
+            identity.profile = details
+        if not refresh and not user.oauth_provider:
             user.oauth_provider = "github"
             user.oauth_id = subject
-        user.last_login_at = datetime.now(UTC)
+        if not refresh:
+            user.last_login_at = datetime.now(UTC)
         await db.commit()
-        response = RedirectResponse("/?msg=github_linked", status_code=302)
+        response = RedirectResponse("/?msg=profile_updated" if refresh else "/?msg=github_linked", status_code=302)
         response.delete_cookie("github_oauth_state", path="/")
         return response
     else:
@@ -194,6 +235,8 @@ async def github_oauth_callback(request: Request, db: Annotated[AsyncSession, De
         if not user.is_active:
             return RedirectResponse("/login?error=account_disabled", status_code=302)
 
+        if not identity.profile:
+            identity.profile = details
         user.last_login_at = datetime.now(UTC)
         await db.commit()
         response = RedirectResponse("/", status_code=302)
@@ -240,7 +283,10 @@ async def github_bind_login(
         raise HTTPException(status_code=409, detail="该 GitHub 账号已绑定至其他系统用户")
 
     if not existing_identity:
-        db.add(OAuthIdentity(user_id=user.id, provider="github", issuer=GITHUB_OAUTH_ISSUER, subject=gh_id))
+        details = identity_profile.snapshot("github", GITHUB_OAUTH_ISSUER, {"login": gh_login})
+        details["requested"] = ["read:user"]
+        db.add(OAuthIdentity(user_id=user.id, provider="github", issuer=GITHUB_OAUTH_ISSUER, subject=gh_id,
+                             profile=details if gh_login and gh_login != gh_id else None))
 
     if not user.oauth_provider:
         user.oauth_provider = "github"
@@ -494,6 +540,95 @@ async def auth_me(user: Annotated[User, Depends(get_current_user)], db: Annotate
 async def auth_logout(response: Response):
     response.delete_cookie(key="sub_egress_session", path="/")
     return {"status": "ok", "message": "已成功退出登录"}
+
+
+@router.get("/api/auth/oidc/config", include_in_schema=False)
+async def oidc_config():
+    return {"enabled": oidc.settings() is not None, "name": os.getenv("OIDC_DISPLAY_NAME") or "统一登录",
+            "profile": identity_profile.enabled()}
+
+
+async def interactive_cookie_user(request: Request, db: AsyncSession) -> User | None:
+    session = request.cookies.get("sub_egress_session")
+    if not session or session.startswith(API_TOKEN_PREFIX):
+        return None
+    return await get_current_user_optional(request, db, session, None)
+
+
+@router.get("/api/auth/oidc/start", summary="发起统一登录或绑定")
+async def oidc_start(request: Request, db: Annotated[AsyncSession, Depends(get_db)], mode: Literal["login", "link", "refresh"] = "login"):
+    config = oidc.settings()
+    if not config:
+        raise HTTPException(503, "统一登录未配置")
+    user_id = None
+    if mode in {"link", "refresh"}:
+        if mode == "refresh" and not identity_profile.enabled():
+            raise HTTPException(403, "资料同步未启用")
+        if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            raise HTTPException(403, "请在账号安全页面发起绑定")
+        user = await interactive_cookie_user(request, db)
+        if not user:
+            return oidc.finish("/login?error=session_expired")
+        user_id = user.id
+    return await oidc.start(config, user_id, SECRET_KEY, refresh=mode == "refresh")
+
+
+@router.get(oidc.CALLBACK, include_in_schema=False)
+async def oidc_callback(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    config = oidc.settings()
+    flow = oidc.read_flow(request, config, SECRET_KEY) if config else None
+    if not flow:
+        return oidc.finish("/login?error=oidc_invalid")
+    linking = flow["user_id"] is not None
+    target = "/" if linking else "/login"
+    if request.query_params.get("error") or not request.query_params.get("code"):
+        return oidc.finish("/?error=profile_cancelled" if flow.get("refresh") else target + "?error=oidc_cancelled")
+    try:
+        subject, profile = await oidc.verified_identity(config, flow, request.query_params["code"])
+    except Exception:
+        return oidc.finish("/?error=profile_unavailable" if flow.get("refresh") else target + "?error=oidc_invalid")
+    if linking:
+        user = await interactive_cookie_user(request, db)
+        if not user or user.id != flow["user_id"]:
+            return oidc.finish("/login?error=session_expired")
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+    identity = await db.scalar(select(OAuthIdentity).where(
+        OAuthIdentity.issuer == config.issuer, OAuthIdentity.subject == subject
+    ))
+    if linking:
+        if flow.get("refresh"):
+            if not identity or identity.user_id != user.id or identity.provider != "oidc":
+                return oidc.finish("/?error=profile_mismatch")
+            if not identity_profile.enabled() or not profile or not (profile["fields"].keys() - {"sub", "auth_time", "amr"}):
+                return oidc.finish("/?error=profile_unavailable")
+            identity.profile = profile
+            await db.commit()
+            return oidc.finish("/?msg=profile_updated")
+        if identity and (identity.user_id != user.id or identity.provider != "oidc"):
+            return oidc.finish("/?error=oidc_conflict")
+        if not identity:
+            existing = await db.scalar(select(OAuthIdentity.id).where(
+                OAuthIdentity.user_id == user.id, OAuthIdentity.provider == "oidc"
+            ))
+            if existing:
+                return oidc.finish("/?error=oidc_conflict")
+            db.add(OAuthIdentity(user_id=user.id, provider="oidc", issuer=config.issuer, subject=subject))
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                return oidc.finish("/?error=oidc_conflict")
+        return oidc.finish("/?msg=oidc_linked")
+    if not identity or identity.provider != "oidc":
+        return oidc.finish("/login?error=oidc_unlinked")
+    user = await db.get(User, identity.user_id)
+    if not user or not user.is_active:
+        return oidc.finish("/login?error=account_disabled")
+    user.last_login_at = datetime.now(UTC)
+    await db.commit()
+    response = oidc.finish("/")
+    set_auth_cookie(response, user)
+    return response
 
 
 @router.get("/api/auth/sso/start", summary="发起 Authentik SSO 认证或绑定流程")
@@ -1029,6 +1164,20 @@ async def user_bind_oauth(
         return {"status": "ok", "message": f"已成功绑定 Authentik 账号 ({user.oauth_id})"}
 
     raise HTTPException(status_code=400, detail="不支持的第三方身份提供商")
+
+
+@router.get("/api/user/identity-profiles", summary="读取本人第三方身份资料")
+async def identity_profiles(request: Request, response: Response, db: Annotated[AsyncSession, Depends(get_db)]):
+    user = await interactive_cookie_user(request, db)
+    if not user:
+        raise HTTPException(401, "请使用网页会话登录")
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin" or (
+        request.headers.get("origin") and request.headers["origin"] != str(request.base_url).rstrip("/")
+    ):
+        raise HTTPException(403, "请在本站查看个人资料")
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = await db.scalars(select(OAuthIdentity).where(OAuthIdentity.user_id == user.id))
+    return {row.id: row.profile for row in rows if row.profile}
 
 
 @router.get("/api/user/identities", summary="列出当前账号已绑定身份")
@@ -1803,8 +1952,8 @@ async def export_subscription(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     token: str,
-    target: Annotated[str | None, Query(description="目标客户端内核: clash, sing-box, base64")] = None,
-    type: Annotated[str | None, Query(description="别名目标内核: clash, sing-box, base64")] = None,
+    target: Annotated[str | None, Query(description="目标客户端内核: clash, stash, sing-box, base64")] = None,
+    type: Annotated[str | None, Query(description="别名目标内核: clash, stash, sing-box, base64")] = None,
     name: Annotated[str | None, Query(description="自定义订阅卡片名称 (显示在客户端)")] = None,
     title: Annotated[str | None, Query(description="自定义订阅卡片名称 (别名)")] = None,
 ):
@@ -1837,6 +1986,8 @@ async def export_subscription(
         final_target = "sing-box"
     elif raw_target in ("base64", "uri", "txt"):
         final_target = "base64"
+    elif raw_target == "stash":
+        final_target = "stash"
     else:
         final_target = "clash"
 
@@ -1883,12 +2034,15 @@ async def export_subscription(
     custom_rules_list = [*routing_parts["admin_rules"], *routing_parts["user_rules"]]
 
     # 构建对应内核配置
-    if final_target == "clash":
+    if final_target in ("clash", "stash"):
         m_port = routing_parts["mixed_port"]
         try:
             t_port = int(terminal_port)
         except (ValueError, TypeError):
             t_port = 7898
+
+        user_agent = (request.headers.get("user-agent") or "").lower()
+        clash_client = "stash" if (final_target == "stash" or "stash" in user_agent) else "clash"
 
         content = build_clash_config(
             nodes_list,
@@ -1900,6 +2054,7 @@ async def export_subscription(
             custom_premium_domains=premium_domains,
             custom_route_groups=matched_user.custom_route_groups,
             region_selector_countries=settings.get("region_selector_countries", "JP"),
+            client=clash_client,
         )
         media_type = "text/yaml; charset=utf-8"
     elif final_target == "sing-box":

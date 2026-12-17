@@ -2,7 +2,7 @@
     <div v-if="visible" class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" @click="$emit('close')"></div>
 
-      <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-xl w-full p-6 md:p-8 z-10">
+      <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-2xl max-h-[92dvh] overflow-y-auto w-full p-4 md:p-7 z-10">
         <!-- 弹窗标题 -->
         <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700 mb-5">
           <div class="flex items-center gap-3">
@@ -20,7 +20,7 @@
         </div>
 
         <!-- 标签页切换 -->
-        <div class="flex border-b border-slate-200 dark:border-slate-700 mb-5">
+        <div class="flex overflow-x-auto whitespace-nowrap [&>button]:shrink-0 [&>button]:grow [&>button]:justify-center border-b border-slate-200 dark:border-slate-700 mb-5">
           <button @click="activeTab = 'passkeys'" 
                   :class="{'border-sky-500 text-sky-600 dark:text-sky-400 font-semibold': activeTab === 'passkeys', 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300': activeTab !== 'passkeys'}"
                   class="pb-2.5 px-3.5 text-xs sm:text-sm border-b-2 transition-all flex items-center gap-1.5 cursor-pointer">
@@ -41,7 +41,7 @@
                   class="pb-2.5 px-3.5 text-xs sm:text-sm border-b-2 transition-all flex items-center gap-1.5 cursor-pointer">
             <i class="fa-solid fa-id-card-clip"></i>
             <span>第三方登录</span>
-            <span v-if="user.oauth_provider" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span v-if="identities.length" class="w-2 h-2 rounded-full bg-emerald-500"></span>
           </button>
 
           <button @click="openTokensTab"
@@ -206,7 +206,7 @@
                 </div>
                 <div>
                   <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ provider.name }}</h4>
-                  <p class="text-[11px] text-slate-400">{{ provider.desc }}</p>
+                  <p v-if="!getProviderIdentity(provider.key)" class="text-[11px] text-slate-400">{{ provider.desc }}</p>
                 </div>
               </div>
               <div>
@@ -222,23 +222,17 @@
             </div>
 
             <!-- 已绑定状态主体 -->
-            <div v-if="getProviderIdentity(provider.key)" class="pt-3 border-t border-slate-100 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="text-xs text-slate-600 dark:text-slate-300">
-                <div class="flex items-center gap-2">
-                  <span class="text-slate-400">绑定主体:</span>
-                  <span class="font-mono font-medium text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded text-[11px]">
-                    {{ getProviderIdentity(provider.key).subject }}
-                  </span>
-                </div>
-                <p class="text-[11px] text-slate-400 mt-1">已关联外部第三方账号，可使用该身份直接一键免密登录</p>
-              </div>
+            <div v-if="getProviderIdentity(provider.key)" class="relative pt-3 border-t border-slate-100 dark:border-slate-700/80">
+              <IdentityDetails :provider="provider" :identity="getProviderIdentity(provider.key)"
+                :profile="profiles[getProviderIdentity(provider.key).id]"
+                :sync="oidc.profile && (provider.key === 'github' || (provider.key === 'oidc' && oidc.enabled))" />
 
-              <div class="relative inline-block self-end sm:self-center shrink-0">
-                <button @click.stop="toggleConfirm(`oauth-${provider.key}`, `确定要解除【${provider.name}】的绑定吗？解除后将无法再通过该方式登录。`, () => handleUnlinkProvider(provider))"
+              <div class="absolute right-0 bottom-0">
+                <button @click.stop="toggleConfirm(`oauth-${provider.key}`, `确定解除 ${provider.name}（${profileLabel(provider)}）与 ${user.username} 的绑定吗？同步资料也会移除。`, () => handleUnlinkProvider(provider))"
                         :disabled="loading"
-                        class="px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 disabled:opacity-50">
-                  <i class="fa-solid fa-link-slash"></i>
-                  <span>解除绑定</span>
+                        :aria-label="`解除 ${provider.name} 绑定`"
+                        class="text-xs text-slate-500 hover:text-rose-600 cursor-pointer">
+                  解除绑定
                 </button>
                 <div v-if="activeConfirm && activeConfirm.id === `oauth-${provider.key}`"
                      @click.stop
@@ -386,6 +380,8 @@
 
 <script>
 import { ref, reactive, watch, computed, onMounted } from 'vue';
+import { useOidc } from '../useOidc.js';
+import IdentityDetails from './IdentityDetails.vue';
 
 // 辅助 Base64URL 转换函数
 function bufferToBase64url(buffer) {
@@ -424,7 +420,9 @@ function formatTime(isoStr) {
 
 export default {
   name: 'UserSecurityModal',
+  components: { IdentityDetails },
   props: {
+    openIdentities: Boolean,
     visible: { type: Boolean, default: false },
     user: { type: Object, default: () => ({}) }
   },
@@ -434,6 +432,7 @@ export default {
     const loading = ref(false);
     const passkeys = ref([]);
     const identities = ref([]);
+    const profiles = ref({});
     const apiTokens = ref([]);
     const revealedApiToken = ref('');
     const copiedApiToken = ref(false);
@@ -463,10 +462,19 @@ export default {
       }
     };
 
-    const oauthProviders = [
+    const oidc = useOidc();
+    const oauthProviders = computed(() => [
+      {
+        key: 'oidc',
+        name: oidc.value.name,
+        desc: '绑定后可用统一身份登录当前账号，不会创建新账号',
+        icon: 'fa-solid fa-right-to-bracket',
+        iconBoxClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
+        bindUrl: '/api/auth/oidc/start?mode=link'
+      },
       {
         key: 'github',
-        name: 'GitHub 账号绑定',
+        name: 'GitHub',
         desc: '通过 GitHub 账号授权一键快捷登录',
         icon: 'fa-brands fa-github',
         iconBoxClass: 'bg-slate-900 text-white dark:bg-slate-700 dark:text-white',
@@ -480,13 +488,15 @@ export default {
         iconBoxClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
         bindUrl: '/api/auth/sso/start?mode=link'
       }
-    ];
+    ].filter(provider => provider.key !== 'oidc' || oidc.value.enabled || getProviderIdentity('oidc')));
 
     const fetchIdentities = async () => {
       try {
         const response = await fetch('/api/user/identities');
         if (response.ok) {
           identities.value = await response.json();
+          const details = await fetch('/api/user/identity-profiles', {cache: 'no-store'});
+          if (details.ok && props.visible) profiles.value = await details.json();
         }
       } catch (error) {
         console.error('Failed to load identities', error);
@@ -614,6 +624,7 @@ export default {
           if (res.ok) {
             successMessage.value = `已成功解除 ${provider.name} 绑定`;
             identities.value = identities.value.filter((i) => i.id !== identity.id);
+            delete profiles.value[identity.id];
             emit('userUpdated');
           } else {
             errorMessage.value = data.detail || '解绑失败';
@@ -817,6 +828,8 @@ export default {
     });
 
     watch(() => props.visible, (val) => {
+      profiles.value = {};
+      if (val && props.openIdentities) activeTab.value = 'oauth';
       if (val) {
         errorMessage.value = '';
         successMessage.value = '';
@@ -830,6 +843,8 @@ export default {
 
     return {
       activeTab,
+      oidc,
+      profiles,
       loading,
       passkeys,
       identities,
@@ -845,6 +860,10 @@ export default {
       copyApiToken,
       revokeApiToken,
       getProviderIdentity,
+      profileLabel(provider) {
+        const profile = profiles.value[getProviderIdentity(provider.key)?.id];
+        return profile?.fields?.[profile.sources.username] || profile?.fields?.[profile.sources.display_name] || '已绑定账号';
+      },
       handleUnlinkProvider,
       newPasskeyName,
       isPasskeyLimitReached,

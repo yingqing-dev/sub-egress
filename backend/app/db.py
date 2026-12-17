@@ -32,11 +32,23 @@ if not DATABASE_URL.startswith("sqlite"):
 engine = create_async_engine(DATABASE_URL, **engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
+async def ensure_identity_profile(conn):
+    columns = await conn.run_sync(
+        lambda sync: {column["name"] for column in inspect(sync).get_columns("oauth_identities")}
+    )
+    if "profile" not in columns:
+        if conn.dialect.name == "postgresql":
+            await conn.execute(text("ALTER TABLE oauth_identities ADD COLUMN IF NOT EXISTS profile JSON"))
+        else:
+            await conn.execute(text("ALTER TABLE oauth_identities ADD COLUMN profile JSON"))
+
+
 async def init_db():
     async with engine.begin() as conn:
         if DATABASE_URL.startswith("sqlite"):
             await conn.execute(text("BEGIN"))
         await conn.run_sync(Base.metadata.create_all)
+        await ensure_identity_profile(conn)
         
         source_columns = await conn.run_sync(
             lambda sync: {column["name"] for column in inspect(sync).get_columns("sources")}

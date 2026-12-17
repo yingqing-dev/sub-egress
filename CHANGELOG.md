@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.2] - 2026-12-17
+### Added
+- Support `?target=stash` export and automatic Stash compatibility mode when `User-Agent` identifies Stash on `?target=clash` requests, stripping Mihomo-only top-level keys (`listeners`, `tun`, `sniffer`, `find-process-mode`, `unified-delay`, `tcp-concurrent`), reserved `GLOBAL` / terminal outbound groups, and incompatible proxy fields (`state-dir`, `alterId`, `cipher`).
+
+### Fixed
+- Sanitize upstream Clash proxy fields across both Clash and Stash exports: drop `null` fields (such as `flow: null`), remove outbound AnyTLS `padding-scheme`, strip zero `up`/`down` on Hysteria2, ensure default `xhttp-opts` on VLESS `xhttp` nodes, and omit `tolerance` on `fallback` groups.
+- Omit the standalone `[手动] 专用节点` proxy group when an enabled route group card already covers all manual nodes and no rules reference `[手动] 专用节点` directly.
+
+## [0.12.1] - 2026-12-16
+### Added
+- Optional, explicit profile sync for bound OIDC and GitHub identities, including account cards, display mappings and a private filtered JSON view.
+
+## [0.12.0] - 2026-12-16
+### Added
+- Optional OIDC authorization code login with PKCE and explicit account linking. Existing Authentik, GitHub, local and passkey sign-in remain available.
+
 ## [0.11.11] - 2026-12-15
 ### Added
 - Support multiple newline-separated subscription URLs in a single `Source` (merging and deduplicating nodes across protocols under one supplier, disambiguating identical display names, preserving healthy nodes on partial failures, and counting `subscription-userinfo` traffic quota only once).
