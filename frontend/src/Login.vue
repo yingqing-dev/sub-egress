@@ -113,26 +113,9 @@
               <i class="fa-solid fa-right-to-bracket"></i>{{ oidc.name }} 登录
             </a>
 
-            <!-- 卡片 2: 第三方统一登录 (Authentik SSO) -->
-            <a href="/outpost.goauthentik.io/start?rd=/api/auth/sso/callback" 
-               class="group text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/40 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-800 transition-all flex flex-col justify-between cursor-pointer">
-              <div class="flex items-center gap-2.5 mb-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center text-base group-hover:scale-105 transition-transform">
-                  <i class="fa-solid fa-id-card-clip"></i>
-                </div>
-                <div>
-                  <div class="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">第三方登录</div>
-                  <div class="text-[10px] text-slate-400">Authentik SSO</div>
-                </div>
-              </div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                通过统一认证网关授权进入
-              </div>
-            </a>
-
             <!-- 卡片 3: GitHub 登录 (跨双列) -->
             <a href="/api/auth/github/start?mode=login" 
-               :class="{ 'sm:col-span-2': !oidc.enabled }"
+               :class="{ 'sm:col-span-2': oidc.enabled }"
                class="group text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 transition-all flex items-center justify-between cursor-pointer">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-950 text-white flex items-center justify-center text-base group-hover:scale-105 transition-transform">
@@ -443,8 +426,6 @@ export default {
         errorMessage.value = '请先用原账号登录，在账号安全的第三方登录中绑定统一登录。';
       } else if (err === 'oidc_cancelled' || err === 'oidc_invalid' || err === 'session_expired') {
         errorMessage.value = '统一登录已取消或验证未通过，请重新登录。';
-      } else if (err === 'sso_unauthorized' || err === 'sso_failed') {
-        errorMessage.value = '⚠️ 第三方单点登录授权未通过，请检查 Authentik 账号状态或使用账号密码登录';
       } else if (err === 'account_disabled') {
         errorMessage.value = '⚠️ 该第三方关联账号已被管理员禁用，请联系管理员处理';
       } else if (err === 'github_network_error') {

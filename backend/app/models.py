@@ -61,7 +61,7 @@ class User(Base):
     custom_rules = Column(Text, default="", nullable=True)
     custom_route_groups = Column(JSON, nullable=True)
     disabled_shared_sources = Column(Text, default="", nullable=True)
-    oauth_provider = Column(String(32), nullable=True)  # authentik / etc.
+    oauth_provider = Column(String(32), nullable=True)  # Legacy provider; new bindings use OAuthIdentity.
     oauth_id = Column(String(128), nullable=True)
     last_login_at = Column(UTCDateTime, nullable=True)
     created_at = Column(UTCDateTime, default=utc_now)

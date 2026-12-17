@@ -194,7 +194,7 @@
           </button>
         </form>
 
-        <!-- 页签 3: 第三方登录绑定 (GitHub 身份与 Authentik SSO 统一对齐) -->
+        <!-- 页签 3: 第三方登录绑定 (GitHub 与 OIDC) -->
         <div v-else-if="activeTab === 'oauth'" class="space-y-4">
           <div v-for="provider in oauthProviders" :key="provider.key"
                class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-750 shadow-xs">
@@ -479,14 +479,6 @@ export default {
         icon: 'fa-brands fa-github',
         iconBoxClass: 'bg-slate-900 text-white dark:bg-slate-700 dark:text-white',
         bindUrl: '/api/auth/github/start?mode=link'
-      },
-      {
-        key: 'authentik',
-        name: 'Authentik 单点登录 (SSO)',
-        desc: '通过企业统一身份网关授权一键登录',
-        icon: 'fa-solid fa-id-card-clip',
-        iconBoxClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-        bindUrl: '/api/auth/sso/start?mode=link'
       }
     ].filter(provider => provider.key !== 'oidc' || oidc.value.enabled || getProviderIdentity('oidc')));
 

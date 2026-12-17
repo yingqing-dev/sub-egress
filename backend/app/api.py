@@ -631,123 +631,6 @@ async def oidc_callback(request: Request, db: Annotated[AsyncSession, Depends(ge
     return response
 
 
-@router.get("/api/auth/sso/start", summary="发起 Authentik SSO 认证或绑定流程")
-async def auth_sso_start(request: Request, db: Annotated[AsyncSession, Depends(get_db)], mode: str = "login"):
-    if mode not in {"login", "link"}:
-        raise HTTPException(status_code=400, detail="SSO mode 无效")
-
-    if mode == "link":
-        local_user = await get_current_user_optional(request, db, request.cookies.get("sub_egress_session"))
-        if not local_user:
-            return RedirectResponse("/login?error=session_expired", status_code=302)
-        callback_rd = "/api/auth/sso/callback?mode=link"
-    else:
-        callback_rd = "/api/auth/sso/callback"
-
-    outpost_url = f"/outpost.goauthentik.io/start?rd={urllib.parse.quote(callback_rd)}"
-    return RedirectResponse(outpost_url, status_code=302)
-
-
-@router.get("/api/auth/sso/callback", summary="Authentik 第三方 SSO 回调处理与会话发放")
-async def auth_sso_callback(
-    request: Request,
-    response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    mode: str = "login",
-    x_authentik_username: Annotated[str | None, Header()] = None,
-    x_authentik_email: Annotated[str | None, Header()] = None,
-    x_forwarded_user: Annotated[str | None, Header()] = None,
-    x_authentik_uid: Annotated[str | None, Header()] = None,
-):
-    sso_user = (x_authentik_username or x_forwarded_user or "").strip().lower()
-    sso_subject = (x_authentik_uid or x_authentik_username or x_forwarded_user or "").strip()
-    if not sso_user or not sso_subject:
-        # 若未携带 SSO 鉴权身份头，说明未经反代鉴权或已被拦截
-        target_error = "sso_unauthorized"
-        if mode == "link":
-            return RedirectResponse(url=f"/?error={target_error}", status_code=302)
-        return RedirectResponse(url=f"/login?error={target_error}", status_code=302)
-
-    # 绑定模式 (mode == "link")
-    if mode == "link":
-        current_user = await get_current_user_optional(request, db, request.cookies.get("sub_egress_session"))
-        if not current_user or not current_user.is_active:
-            return RedirectResponse(url="/login?error=session_expired", status_code=302)
-
-        # 检查该 Authentik UID 是否已被其他系统用户占用
-        existing_identity_res = await db.execute(
-            select(OAuthIdentity).where(OAuthIdentity.issuer == "authentik", OAuthIdentity.subject == sso_subject)
-        )
-        existing_identity = existing_identity_res.scalar_one_or_none()
-        if existing_identity and existing_identity.user_id != current_user.id:
-            return RedirectResponse(url="/?error=authentik_already_linked", status_code=302)
-
-        legacy_res = await db.execute(
-            select(User).where(User.oauth_provider == "authentik", User.oauth_id == sso_user)
-        )
-        legacy_other = legacy_res.scalar_one_or_none()
-        if legacy_other and legacy_other.id != current_user.id:
-            return RedirectResponse(url="/?error=authentik_already_linked", status_code=302)
-
-        if not existing_identity:
-            db.add(OAuthIdentity(user_id=current_user.id, provider="authentik", issuer="authentik", subject=sso_subject))
-        current_user.oauth_provider = "authentik"
-        current_user.oauth_id = sso_user
-        current_user.last_login_at = datetime.now(UTC)
-        await db.commit()
-        return RedirectResponse(url="/?msg=authentik_linked", status_code=302)
-
-    # 登录模式 (mode == "login")
-    identity_result = await db.execute(
-        select(OAuthIdentity).where(OAuthIdentity.issuer == "authentik", OAuthIdentity.subject == sso_subject)
-    )
-    identity = identity_result.scalar_one_or_none()
-    user = await db.get(User, identity.user_id) if identity else None
-    if not user:
-        legacy_result = await db.execute(
-            select(User).where(User.oauth_provider == "authentik", User.oauth_id == sso_user)
-        )
-        user = legacy_result.scalar_one_or_none()
-
-    # Create a separate account for a new provider subject; don't attach by username.
-    if not user:
-        token = secrets.token_hex(24)
-        candidate = sso_user
-        valid_username, _ = validate_username(candidate)
-        if not valid_username:
-            candidate = "user" + "".join(c for c in sso_subject.lower() if c.isalnum())[:15]
-        existing_name = await db.execute(select(User.id).where(User.username == candidate))
-        if existing_name.scalar_one_or_none():
-            candidate = "user" + "".join(c for c in sso_subject.lower() if c.isalnum())[:15]
-        user = User(
-            username=candidate,
-            role="user",
-            is_active=True,
-            sub_hash_token=token,
-            subscription_title="sub-egress",
-            oauth_provider="authentik",
-            oauth_id=sso_user,
-            clash_mixed_port="7897",
-            clash_terminal_port="7898"
-        )
-        db.add(user)
-        await db.flush()
-
-    if not identity:
-        db.add(OAuthIdentity(user_id=user.id, provider="authentik", issuer="authentik", subject=sso_subject))
-
-    if not user.is_active:
-        return RedirectResponse(url="/login?error=account_disabled", status_code=302)
-
-    user.last_login_at = datetime.now(UTC)
-    await db.commit()
-    await db.refresh(user)
-
-    redirect_resp = RedirectResponse(url="/", status_code=302)
-    set_auth_cookie(redirect_resp, user)
-    return redirect_resp
-
-
 @router.post("/api/auth/change-password", summary="当前用户修改密码")
 async def auth_change_password(
     payload: ChangePasswordPayload,
@@ -1093,20 +976,16 @@ async def delete_user_passkey(
     return {"status": "ok", "message": "通行密钥已解除绑定"}
 
 
-class BindOAuthPayload(BaseModel):
-    provider: str | None = "authentik"
-    oauth_id: str | None = None
-
 class UnbindOAuthPayload(BaseModel):
-    provider: str | None = "authentik"
+    provider: Literal["github", "oidc"]
 
 @router.post("/api/user/unbind-oauth", summary="当前用户解绑第三方身份源")
 async def user_unbind_oauth(
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, Depends(require_interactive_session)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    payload: UnbindOAuthPayload | None = None
+    payload: UnbindOAuthPayload
 ):
-    provider = ((payload and payload.provider) or "authentik").strip().lower()
+    provider = payload.provider
 
     # 安全防自锁检查：若用户未设置本地密码且没有任何通行密钥，禁止解绑以防账号无法登录！
     if not user.password_hash:
@@ -1129,43 +1008,6 @@ async def user_unbind_oauth(
     return {"status": "ok", "message": "已成功解除第三方登录绑定"}
 
 
-@router.post("/api/user/bind-oauth", summary="当前用户绑定第三方身份源")
-async def user_bind_oauth(
-    payload: BindOAuthPayload,
-    user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    x_authentik_username: Annotated[str | None, Header()] = None,
-    x_authentik_uid: Annotated[str | None, Header()] = None,
-    x_forwarded_user: Annotated[str | None, Header()] = None,
-):
-    provider = (payload.provider or "authentik").strip().lower()
-    if provider == "authentik":
-        sso_user = (x_authentik_username or x_forwarded_user or "").strip().lower()
-        sso_subject = (x_authentik_uid or x_authentik_username or x_forwarded_user or "").strip()
-        if not sso_user or not sso_subject:
-            raise HTTPException(
-                status_code=400,
-                detail="未检测到有效的 Authentik 网关认证凭证，请点击【立即绑定】完成 Authentik 身份授权"
-            )
-
-        # 检查该 Authentik 账号是否已被其他用户绑定
-        existing = await db.execute(
-            select(OAuthIdentity).where(OAuthIdentity.issuer == "authentik", OAuthIdentity.subject == sso_subject)
-        )
-        identity = existing.scalar_one_or_none()
-        if identity and identity.user_id != user.id:
-            raise HTTPException(status_code=409, detail="该 Authentik 账号已绑定至其他系统用户")
-
-        user.oauth_provider = provider
-        user.oauth_id = sso_user
-        if not identity:
-            db.add(OAuthIdentity(user_id=user.id, provider=provider, issuer=provider, subject=sso_subject))
-        await db.commit()
-        return {"status": "ok", "message": f"已成功绑定 Authentik 账号 ({user.oauth_id})"}
-
-    raise HTTPException(status_code=400, detail="不支持的第三方身份提供商")
-
-
 @router.get("/api/user/identity-profiles", summary="读取本人第三方身份资料")
 async def identity_profiles(request: Request, response: Response, db: Annotated[AsyncSession, Depends(get_db)]):
     user = await interactive_cookie_user(request, db)
@@ -1186,13 +1028,13 @@ async def user_list_identities(user: Annotated[User, Depends(get_current_user)],
     identities = list(result.scalars().all())
 
     # 兼容历史数据：若 user.oauth_provider 存在但未在 OAuthIdentity 中建档，自动同步补齐
-    if user.oauth_provider and user.oauth_id:
+    if user.oauth_provider == "github" and user.oauth_id:
         has_provider = any(i.provider == user.oauth_provider for i in identities)
         if not has_provider:
             new_id = OAuthIdentity(
                 user_id=user.id,
                 provider=user.oauth_provider,
-                issuer=user.oauth_provider,
+                issuer=GITHUB_OAUTH_ISSUER,
                 subject=user.oauth_id
             )
             db.add(new_id)
@@ -1462,7 +1304,7 @@ async def admin_list_users(
         ]
         # 兼容历史数据：若 u.oauth_provider 存在但未在 identities 中建档，平滑合并展示
         providers_set = {i.provider for i in u.identities}
-        if u.oauth_provider and u.oauth_provider not in providers_set:
+        if u.oauth_provider == "github" and u.oauth_provider not in providers_set:
             providers_set.add(u.oauth_provider)
             user_identities.append({
                 "id": 0,

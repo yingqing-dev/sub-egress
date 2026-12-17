@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.3] - 2026-12-17
+### Removed
+- Retire the legacy forward-auth login, callback and header-based binding endpoints. Use explicit OIDC or GitHub linking instead.
+
 ## [0.12.2] - 2026-12-17
 ### Added
 - Support `?target=stash` export and automatic Stash compatibility mode when `User-Agent` identifies Stash on `?target=clash` requests, stripping Mihomo-only top-level keys (`listeners`, `tun`, `sniffer`, `find-process-mode`, `unified-delay`, `tcp-concurrent`), reserved `GLOBAL` / terminal outbound groups, and incompatible proxy fields (`state-dir`, `alterId`, `cipher`).

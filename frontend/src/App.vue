@@ -551,17 +551,9 @@ export default {
         } else if (msg === 'github_linked') {
           globalNotification.value = { type: 'success', text: '🎉 成功绑定 GitHub 账号！下次可直接通过 GitHub 免密登录。' };
           showSecurityModal.value = true;
-        } else if (msg === 'authentik_linked') {
-          globalNotification.value = { type: 'success', text: '🎉 成功绑定 Authentik 单点登录账号！下次可直接通过 Authentik 统一网关免密登录。' };
-          showSecurityModal.value = true;
         } else if (err === 'github_already_linked') {
           globalNotification.value = { type: 'error', text: '⚠️ 该 GitHub 账号已被其他系统用户绑定，无法重复关联。' };
           showSecurityModal.value = true;
-        } else if (err === 'authentik_already_linked') {
-          globalNotification.value = { type: 'error', text: '⚠️ 该 Authentik 账号已被其他系统用户绑定，无法重复关联。' };
-          showSecurityModal.value = true;
-        } else if (err === 'sso_unauthorized') {
-          globalNotification.value = { type: 'error', text: '⚠️ 第三方单点登录授权未通过，请检查 Authentik 网关状态。' };
         }
         if (msg || err) {
           window.history.replaceState({}, document.title, window.location.pathname);

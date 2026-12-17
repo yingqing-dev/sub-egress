@@ -36,7 +36,7 @@ async def portal(monkeypatch):
     async with factory() as db:
         db.add_all([User(id=index, username=f"local{index}", sub_hash_token=f"test{index}", role="user")
                     for index in (1, 2)])
-        db.add(OAuthIdentity(user_id=1, provider="authentik", issuer="authentik", subject="legacy"))
+        db.add(OAuthIdentity(user_id=1, provider="github", issuer=api.GITHUB_OAUTH_ISSUER, subject="legacy"))
         await db.commit()
 
     async def session():
@@ -97,7 +97,7 @@ async def test_explicit_link_login_and_conflict(portal, monkeypatch):
     assert (await browser.get(oidc.CALLBACK, params=params)).headers["location"].endswith("oidc_invalid")
     async with factory() as db:
         assert await db.scalar(select(func.count(User.id))) == 2
-        assert set(await db.scalars(select(OAuthIdentity.provider))) == {"authentik", "oidc"}
+        assert set(await db.scalars(select(OAuthIdentity.provider))) == {"github", "oidc"}
         user = await db.get(User, 1)
         assert user.sub_hash_token == "test1"
         user.is_active = False

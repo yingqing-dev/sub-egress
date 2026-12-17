@@ -1,15 +1,15 @@
 from contextlib import asynccontextmanager
 
+import httpx
 import pytest
 from app.api import (
-    BindOAuthPayload,
     admin_list_users,
-    user_bind_oauth,
+    router,
     user_list_identities,
     user_unlink_identity,
 )
 from app.models import Base, OAuthIdentity, User
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -30,7 +30,7 @@ async def create_test_env():
                 password_hash="pbkdf2:sha256:200000$fakepasswordhash",
                 is_active=True,
             )
-            # 用户 2: pkman (普通用户，有密码，无 Authentik 账号)
+            # 用户 2: pkman (普通用户，有密码，无第三方账号)
             pkman = User(
                 id=2,
                 username="pkman",
@@ -39,14 +39,14 @@ async def create_test_env():
                 password_hash="pbkdf2:sha256:200000$fakepasswordhash",
                 is_active=True,
             )
-            # 用户 3: bob (已绑定 authentik 账号 uid: "authentik-uid-bob")
+            # 用户 3: bob (已绑定 OIDC 账号)
             bob = User(
                 id=3,
                 username="bob",
                 role="user",
                 sub_hash_token="bob-token",
                 password_hash="pbkdf2:sha256:200000$fakepasswordhash",
-                oauth_provider="authentik",
+                oauth_provider="oidc",
                 oauth_id="bob_sso",
                 is_active=True,
             )
@@ -55,9 +55,9 @@ async def create_test_env():
                 OAuthIdentity(
                     id=1,
                     user_id=3,
-                    provider="authentik",
-                    issuer="authentik",
-                    subject="authentik-uid-bob",
+                    provider="oidc",
+                    issuer="https://id.example.com",
+                    subject="oidc-uid-bob",
                 )
             )
             await session.commit()
@@ -67,81 +67,29 @@ async def create_test_env():
 
 
 @pytest.mark.asyncio
-async def test_prevent_fake_authentik_binding_without_headers():
-    """验证安全修复：若未携带真实的 Authentik 网关认证头，严禁将本地用户名默认绑定为 Authentik 账号！"""
-    async with create_test_env() as session_factory:
-        async with session_factory() as session:
-            pkman = await session.get(User, 2)
-            payload = BindOAuthPayload(provider="authentik")
-
-            # 模拟在普通网络环境下（无 Authentik 请求头）发起的绑定请求
-            with pytest.raises(HTTPException) as exc_info:
-                await user_bind_oauth(
-                    payload=payload,
-                    user=pkman,
-                    db=session,
-                    x_authentik_username=None,
-                    x_authentik_uid=None,
-                    x_forwarded_user=None,
-                )
-
-            assert exc_info.value.status_code == 400
-            assert "未检测到有效的 Authentik 网关认证凭证" in exc_info.value.detail
-
-            # 确保数据库没有被伪造篡改
-            assert pkman.oauth_provider is None
-            assert pkman.oauth_id is None
+@pytest.mark.parametrize(("method", "path"), [
+    ("GET", "/api/auth/sso/start"),
+    ("GET", "/api/auth/sso/callback"),
+    ("POST", "/api/user/bind-oauth"),
+])
+async def test_retired_proxy_routes_are_unavailable(method, path):
+    app = FastAPI()
+    app.include_router(router)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.org") as client:
+        response = await client.request(method, path)
+        assert response.status_code == 404
+        assert not response.cookies
 
 
 @pytest.mark.asyncio
-async def test_valid_authentik_binding_with_gateway_headers():
-    """验证携带真实 Authentik 网关认证头时，能够正常绑定，并同步更新 User 与 OAuthIdentity 表"""
+async def test_retired_provider_not_recreated():
     async with create_test_env() as session_factory:
         async with session_factory() as session:
             pkman = await session.get(User, 2)
-            payload = BindOAuthPayload(provider="authentik")
-
-            result = await user_bind_oauth(
-                payload=payload,
-                user=pkman,
-                db=session,
-                x_authentik_username="pkman_real_sso",
-                x_authentik_uid="authentik-uid-pkman-999",
-                x_forwarded_user="pkman_real_sso",
-            )
-
-            assert result["status"] == "ok"
-            assert pkman.oauth_provider == "authentik"
-            assert pkman.oauth_id == "pkman_real_sso"
-
-            # 验证 OAuthIdentity 存在
-            identities = await user_list_identities(user=pkman, db=session)
-            assert len(identities) == 1
-            assert identities[0]["provider"] == "authentik"
-            assert identities[0]["subject"] == "authentik-uid-pkman-999"
-
-
-@pytest.mark.asyncio
-async def test_reject_binding_when_authentik_subject_already_taken():
-    """验证安全约束：当 Authentik 账号已被其他用户绑定时，返回 409 拒绝绑定冲突"""
-    async with create_test_env() as session_factory:
-        async with session_factory() as session:
-            pkman = await session.get(User, 2)
-            payload = BindOAuthPayload(provider="authentik")
-
-            # 试图绑定已经被 bob 绑定的 UID: "authentik-uid-bob"
-            with pytest.raises(HTTPException) as exc_info:
-                await user_bind_oauth(
-                    payload=payload,
-                    user=pkman,
-                    db=session,
-                    x_authentik_username="bob_sso",
-                    x_authentik_uid="authentik-uid-bob",
-                    x_forwarded_user="bob_sso",
-                )
-
-            assert exc_info.value.status_code == 409
-            assert "已绑定至其他系统用户" in exc_info.value.detail
+            pkman.oauth_provider = "retired"
+            pkman.oauth_id = "legacy-id"
+            await session.commit()
+            assert await user_list_identities(user=pkman, db=session) == []
 
 
 @pytest.mark.asyncio
@@ -156,7 +104,7 @@ async def test_user_list_identities_returns_subject_and_migrates_legacy():
                 role="user",
                 sub_hash_token="legacy-token",
                 password_hash="pbkdf2:sha256:200000$fakepasswordhash",
-                oauth_provider="authentik",
+                oauth_provider="github",
                 oauth_id="legacy_sso_id",
                 is_active=True,
             )
@@ -165,7 +113,8 @@ async def test_user_list_identities_returns_subject_and_migrates_legacy():
 
             identities = await user_list_identities(user=legacy_user, db=session)
             assert len(identities) == 1
-            assert identities[0]["provider"] == "authentik"
+            assert identities[0]["provider"] == "github"
+            assert identities[0]["issuer"] == "https://github.com"
             # 关键：检查 subject 字段存在且非空
             assert identities[0]["subject"] == "legacy_sso_id"
             assert identities[0]["id"] is not None
@@ -201,7 +150,7 @@ async def test_prevent_unlinking_last_login_method_when_no_password():
                 role="user",
                 sub_hash_token="nopass-token",
                 password_hash=None,  # 无密码
-                oauth_provider="authentik",
+                oauth_provider="oidc",
                 oauth_id="nopass_sso",
                 is_active=True,
             )
@@ -209,8 +158,8 @@ async def test_prevent_unlinking_last_login_method_when_no_password():
             id_entry = OAuthIdentity(
                 id=50,
                 user_id=5,
-                provider="authentik",
-                issuer="authentik",
+                provider="oidc",
+                issuer="https://id.example.com",
                 subject="nopass_sso_sub",
             )
             session.add(id_entry)
@@ -248,8 +197,8 @@ async def test_admin_list_users_displays_all_identities():
             assert admin_item["identities"][0]["provider"] == "github"
             assert admin_item["identities"][0]["subject"] == "128617637"
 
-            # bob 绑定了 authentik
+            # bob 绑定了 OIDC
             bob_item = next(u for u in users_list if u["id"] == 3)
-            assert "authentik" in bob_item["oauth_provider"]
+            assert "oidc" in bob_item["oauth_provider"]
             assert len(bob_item["identities"]) >= 1
-            assert bob_item["identities"][0]["subject"] == "authentik-uid-bob"
+            assert bob_item["identities"][0]["subject"] == "oidc-uid-bob"
