@@ -151,8 +151,8 @@ export default {
     };
 
     const openEditModal = (src) => {
-      if (!src.is_shared) {
-        setNotice('租户私有订阅源受隐私保护，管理员无权直接编辑或转化为共享源，仅支持刷新或违规删除。', true);
+      if (!src.is_shared && !src.can_edit) {
+        setNotice('其他租户的私有订阅源受隐私保护，管理员无权直接编辑或转化为共享源，仅支持刷新或违规删除。', true);
         return;
       }
       isEditing.value = true;
@@ -166,7 +166,7 @@ export default {
         granted_user_ids: [...(src.granted_user_ids || [])],
         raw_content: src.raw_content || '',
         enabled: src.enabled !== false,
-        is_shared: true
+        is_shared: Boolean(src.is_shared)
       };
       showModal.value = true;
     };
@@ -181,15 +181,32 @@ export default {
       if (payload.source_type !== 'local_yaml' && !payload.url.trim()) return;
       saving.value = true;
       try {
-        const url = isEditing.value ? `/api/admin/sources/${editingId.value}` : '/api/admin/sources';
+        const isPrivateEdit = isEditing.value && !payload.is_shared;
+        const url = isEditing.value
+          ? (isPrivateEdit ? `/api/sources/${editingId.value}` : `/api/admin/sources/${editingId.value}`)
+          : '/api/admin/sources';
         const method = isEditing.value ? 'PUT' : 'POST';
+        const body = isPrivateEdit
+          ? {
+              name: payload.name,
+              url: payload.url,
+              source_type: payload.source_type,
+              tier: payload.tier,
+              raw_content: payload.raw_content,
+              enabled: payload.enabled
+            }
+          : payload;
         const res = await fetch(url, {
           method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(body)
         });
         if (res.ok) {
-          setNotice(isEditing.value ? '共享源已成功更新！' : '平台共享源已成功创建并完成首次同步！');
+          setNotice(
+            isPrivateEdit
+              ? '个人私有源已成功更新！'
+              : (isEditing.value ? '共享源已成功更新！' : '平台共享源已成功创建并完成首次同步！')
+          );
           showModal.value = false;
           await fetchSources();
         } else {
