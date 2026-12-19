@@ -97,42 +97,13 @@ def evaluate_domain_route(
             "effective_note": effective_note,
         }
 
-    # 1. 直连域名清单 (管理员 + 用户)
-    for source_label, domains in (
-        ("管理员强制直连", admin_direct_domains or []),
-        ("我的强制直连", user_direct_domains or []),
-    ):
-        for dom in domains:
-            if not ip_obj and _domain_matches_suffix(normalized, dom):
-                clean_dom = dom.strip()
-                return _finish("DIRECT", f"DOMAIN-SUFFIX,{clean_dom},DIRECT", source_label)
-
-    # 2. 强制普通代理域名清单 (管理员 + 用户)
-    for source_label, domains in (
-        ("管理员普通代理覆盖", admin_proxy_domains or []),
-        ("我的普通代理覆盖", user_proxy_domains or []),
-    ):
-        for dom in domains:
-            if not ip_obj and _domain_matches_suffix(normalized, dom):
-                clean_dom = dom.strip()
-                return _finish(main_group_name, f"DOMAIN-SUFFIX,{clean_dom},{main_group_name}", source_label)
-
-    # 3. 精选高级域名清单 (管理员 + 用户)
-    for source_label, domains in (
-        ("管理员精选高级域名", admin_premium_domains or []),
-        ("我的精选高级域名", user_premium_domains or []),
-    ):
-        for dom in domains:
-            if not ip_obj and _domain_matches_suffix(normalized, dom):
-                clean_dom = dom.strip()
-                return _finish(PREMIUM_GROUP_NAME, f"DOMAIN-SUFFIX,{clean_dom},{PREMIUM_GROUP_NAME}", source_label)
-
     def _expand(rule_text: str) -> str:
         return (
             rule_text
             .replace("__MAIN_PROXY__", main_group_name)
             .replace("__PREMIUM_PROXY__", PREMIUM_GROUP_NAME)
             .replace("__AI_PROXY__", PREMIUM_GROUP_NAME)
+            .replace("__TAILSCALE_PROXY__", "Tailnet 通道 / DIRECT")
         )
 
     def _match_rule_list(rule_lines: list[str], source_label: str) -> dict[str, Any] | None:
@@ -160,18 +131,75 @@ def evaluate_domain_route(
                     continue
         return None
 
+    # 0. Tailscale 优先策略组与自定义规则（位于默认直连域名之前）
+    eff_groups = [g for g in get_effective_route_groups(custom_route_groups) if g.get("enabled", True) and g.get("name")]
+    for g in eff_groups:
+        if g.get("default_target") != "__TAILSCALE_PROXY__":
+            continue
+        gn = g["name"]
+        g_lines = [
+            *[f"DOMAIN-SUFFIX,{dom},{gn}" for dom in g.get("domains", [])],
+            *[f"DOMAIN,{dom},{gn}" for dom in g.get("exact_domains", [])],
+            *[f"DOMAIN-KEYWORD,{kw},{gn}" for kw in g.get("keywords", [])],
+            *[f"IP-CIDR,{cidr},{gn},no-resolve" for cidr in g.get("ip_cidrs", [])],
+        ]
+        hit = _match_rule_list(g_lines, f"策略组卡片 · {gn}")
+        if hit:
+            hit["category"] = "direct"
+            hit["effective_note"] = "开启内嵌 Tailscale 时默认走 Tailnet 通道；未开启时默认走 DIRECT"
+            return hit
+    for source_label, rules_list in (
+        ("管理员自定义规则", admin_rules or []),
+        ("我的自定义规则", user_rules or []),
+    ):
+        ts_lines = [r for r in rules_list if "__TAILSCALE_PROXY__" in (r or "")]
+        hit = _match_rule_list(ts_lines, source_label)
+        if hit:
+            hit["effective_note"] = "开启内嵌 Tailscale 时默认走 Tailnet 通道；未开启时默认走 DIRECT"
+            return hit
+
+    # 1. 默认直连域名清单（绕开 Fake-IP，管理员 + 用户）
+    for source_label, domains in (
+        ("管理员默认直连域名（绕开 Fake-IP）", admin_direct_domains or []),
+        ("我的默认直连域名（绕开 Fake-IP）", user_direct_domains or []),
+    ):
+        for dom in domains:
+            if not ip_obj and _domain_matches_suffix(normalized, dom):
+                clean_dom = dom.strip()
+                return _finish("DIRECT", f"DOMAIN-SUFFIX,{clean_dom},DIRECT", source_label)
+
+    # 2. 强制普通代理域名清单 (管理员 + 用户)
+    for source_label, domains in (
+        ("管理员普通代理覆盖", admin_proxy_domains or []),
+        ("我的普通代理覆盖", user_proxy_domains or []),
+    ):
+        for dom in domains:
+            if not ip_obj and _domain_matches_suffix(normalized, dom):
+                clean_dom = dom.strip()
+                return _finish(main_group_name, f"DOMAIN-SUFFIX,{clean_dom},{main_group_name}", source_label)
+
+    # 3. 精选高级域名清单 (管理员 + 用户)
+    for source_label, domains in (
+        ("管理员精选高级域名", admin_premium_domains or []),
+        ("我的精选高级域名", user_premium_domains or []),
+    ):
+        for dom in domains:
+            if not ip_obj and _domain_matches_suffix(normalized, dom):
+                clean_dom = dom.strip()
+                return _finish(PREMIUM_GROUP_NAME, f"DOMAIN-SUFFIX,{clean_dom},{PREMIUM_GROUP_NAME}", source_label)
+
     # 4. 自定义原生规则 (管理员 + 用户)
     for source_label, rules_list in (
         ("管理员自定义规则", admin_rules or []),
         ("我的自定义规则", user_rules or []),
     ):
-        hit = _match_rule_list(rules_list, source_label)
+        hit = _match_rule_list([r for r in rules_list if "__TAILSCALE_PROXY__" not in (r or "")], source_label)
         if hit:
             return hit
 
     # 5. 用户级独立分流策略组卡片
-    for g in get_effective_route_groups(custom_route_groups):
-        if not g.get("enabled", True) or not g.get("name"):
+    for g in eff_groups:
+        if g.get("default_target") == "__TAILSCALE_PROXY__":
             continue
         g_name = g["name"]
         g_lines = [

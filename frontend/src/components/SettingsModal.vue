@@ -61,14 +61,14 @@
               <div class="flex items-center justify-between">
                 <label class="block text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                   <i class="fa-solid fa-shield-halved text-emerald-600"></i>
-                  <span>Fake-IP 豁免直连域名 (Fake-IP Bypass)</span>
+                  <span>默认直连域名（绕开 Fake-IP）</span>
                 </label>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 font-bold">
-                  DIRECT + Fake-IP 豁免
+                  DOMAIN-SUFFIX → DIRECT
                 </span>
               </div>
               <p class="text-[11px] text-emerald-800 dark:text-emerald-300/80 leading-relaxed">
-                仅填写需要<strong>绕过 Fake-IP 获取真实 IP</strong> 且强制直连的域名（如自建或内网排障域名），将置顶直连并写入 DNS <span class="font-mono font-bold">fake-ip-filter</span>。
+                这里填写的域名会<strong>直接生成置顶 <code>DOMAIN-SUFFIX,&lt;域名&gt;,DIRECT</code> 规则</strong>（不经过策略组，仅排在 Tailnet 私人内网规则之后），并写入 DNS <span class="font-mono font-bold">fake-ip-filter</span> 以获取真实 IP。
               </p>
               <textarea v-model="editSettings.fake_ip_bypass_domains" rows="3" 
                         placeholder="每行一个或逗号分隔，例如:&#10;example.com&#10;+.corp.internal&#10;192.168.0.0/16"
@@ -116,7 +116,7 @@
                 原生 Clash 自定义分流规则注入 (Custom Rules Inject)
               </label>
               <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
-                直接注入到订阅配置的规则流中（支持 <code>__MAIN_PROXY__</code> 主出站与 <code>__PREMIUM_PROXY__</code> 精选高级占位符），支持注释。
+                直接注入到订阅配置的规则流中（支持 <code>__MAIN_PROXY__</code> 主出站、<code>__PREMIUM_PROXY__</code> 精选高级、<code>__TAILSCALE_PROXY__</code> Tailnet 通道占位符），支持注释。
               </p>
               <textarea v-model="editSettings.custom_rules" rows="3" 
                         placeholder="例如:&#10;DOMAIN-KEYWORD,google,__MAIN_PROXY__&#10;DOMAIN-SUFFIX,openai.com,__PREMIUM_PROXY__&#10;IP-CIDR,192.168.100.0/24,DIRECT"
@@ -173,7 +173,8 @@
                     <option value="[动态·德区] 🇩🇪 德国最佳低延迟">默认走 德国优选</option>
                     <option value="[动态·全局] 🌐 日常全网优选">默认走 日常全网优选</option>
                     <option value="[手动] 专用节点">默认走 手动专用节点</option>
-                    <option v-if="grp.default_target && !['premium','main','direct','[动态·日区] 🇯🇵 日本最佳低延迟','[动态·美区] 🇺🇸 美国最佳低延迟','[动态·港区] 🇭🇰 香港最佳低延迟','[动态·狮城] 🇸🇬 新加坡最佳低延迟','[动态·台区] 🇨🇳 台湾最佳低延迟','[动态·韩区] 🇰🇷 韩国最佳低延迟','[动态·英区] 🇬🇧 英国最佳低延迟','[动态·德区] 🇩🇪 德国最佳低延迟','[动态·全局] 🌐 日常全网优选','[手动] 专用节点'].includes(grp.default_target)" :value="grp.default_target">
+                    <option value="__TAILSCALE_PROXY__">默认走 Tailnet 通道（无内嵌时 DIRECT）</option>
+                    <option v-if="grp.default_target && !['premium','main','direct','[动态·日区] 🇯🇵 日本最佳低延迟','[动态·美区] 🇺🇸 美国最佳低延迟','[动态·港区] 🇭🇰 香港最佳低延迟','[动态·狮城] 🇸🇬 新加坡最佳低延迟','[动态·台区] 🇨🇳 台湾最佳低延迟','[动态·韩区] 🇰🇷 韩国最佳低延迟','[动态·英区] 🇬🇧 英国最佳低延迟','[动态·德区] 🇩🇪 德国最佳低延迟','[动态·全局] 🌐 日常全网优选','[手动] 专用节点','__TAILSCALE_PROXY__'].includes(grp.default_target)" :value="grp.default_target">
                       默认走 {{ grp.default_target }}
                     </option>
                   </select>

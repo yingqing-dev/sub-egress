@@ -218,6 +218,73 @@ def test_tailscale_proxy_placeholder_precedes_fake_ip_bypass_direct():
     assert all("__TAILSCALE_PROXY__" not in r for r in rules_off)
 
 
+def test_tailscale_route_group_hoisted_above_fake_ip_bypass_and_lookup():
+    from app.builders.routing import evaluate_domain_route
+
+    nodes = [
+        {
+            "display_name": "[MC] 🌐 Tailnet 通道",
+            "original_name": "Tailnet 通道",
+            "source_name": "MC",
+            "country_code": "OTHER",
+            "is_residential": False,
+            "config_json": {"type": "tailscale", "name": "Tailnet 通道", "auth-key": "tskey-auth-test", "dialer_only": True},
+        },
+        _sample_node(),
+    ]
+    route_groups = [
+        {
+            "name": "0️⃣ 私人内网",
+            "default_target": "__TAILSCALE_PROXY__",
+            "enabled": True,
+            "domains": ["cloud.example.test", "k3s.example.test", "video.example.test"],
+        },
+    ]
+    cfg_on = yaml.safe_load(
+        build_clash_config(
+            nodes,
+            fake_ip_bypass_domains=["example.test"],
+            custom_route_groups=route_groups,
+            include_tailscale=True,
+        )
+    )
+    private_grp_on = next(g for g in cfg_on["proxy-groups"] if g["name"] == "0️⃣ 私人内网")
+    assert private_grp_on["proxies"] == ["[MC] 🌐 Tailnet 通道", "DIRECT"]
+    rules_on = cfg_on["rules"]
+    bypass_idx = rules_on.index("DOMAIN-SUFFIX,example.test,DIRECT")
+    cloud_rule = "DOMAIN-SUFFIX,cloud.example.test,0️⃣ 私人内网"
+    assert rules_on.count(cloud_rule) == 1
+    assert rules_on.index(cloud_rule) < bypass_idx
+
+    cfg_off = yaml.safe_load(
+        build_clash_config(
+            nodes,
+            fake_ip_bypass_domains=["example.test"],
+            custom_route_groups=route_groups,
+            include_tailscale=False,
+        )
+    )
+    private_grp_off = next(g for g in cfg_off["proxy-groups"] if g["name"] == "0️⃣ 私人内网")
+    assert private_grp_off["proxies"] == ["DIRECT"]
+    assert cfg_off["rules"].index(cloud_rule) < cfg_off["rules"].index("DOMAIN-SUFFIX,example.test,DIRECT")
+
+    res_private = evaluate_domain_route(
+        "video.example.test",
+        admin_direct_domains=["example.test"],
+        custom_route_groups=route_groups,
+    )
+    assert res_private["target_group"] == "0️⃣ 私人内网"
+    assert "策略组卡片 · 0️⃣ 私人内网" == res_private["source"]
+
+    res_public = evaluate_domain_route(
+        "sub.example.test",
+        admin_direct_domains=["example.test"],
+        custom_route_groups=route_groups,
+    )
+    assert res_public["target_group"] == "DIRECT"
+    assert "默认直连域名" in res_public["source"]
+
+
 def test_manual_route_group_is_manual_only_and_region_selector_dedupes_dynamic():
     from app.builder import MANUAL_GROUP_NAME
 

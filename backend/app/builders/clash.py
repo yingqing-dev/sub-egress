@@ -343,6 +343,8 @@ def build_clash_config(
         target = g.get("default_target", "premium")
         if target == MANUAL_GROUP_NAME:
             cand = _dedupe_names([*manual_names, "DIRECT"])
+        elif target == "__TAILSCALE_PROXY__":
+            cand = _dedupe_names([emitted_ts_node, "DIRECT"]) if emitted_ts_node else ["DIRECT"]
         else:
             cand = _resolve_route_group_candidates(
                 target,
@@ -391,10 +393,19 @@ def build_clash_config(
             .replace("__TAILSCALE_PROXY__", emitted_ts_node or "DIRECT")
         )
 
+    def _group_rules(g: dict[str, Any]) -> list[str]:
+        gn = g["name"]
+        return [
+            *[f"DOMAIN-SUFFIX,{d},{gn}" for d in g.get("domains", [])],
+            *[f"DOMAIN,{d},{gn}" for d in g.get("exact_domains", [])],
+            *[f"DOMAIN-KEYWORD,{k},{gn}" for k in g.get("keywords", [])],
+            *[f"IP-CIDR,{c},{gn},no-resolve" for c in g.get("ip_cidrs", [])],
+        ]
+
     cleaned_custom_rules = [r.strip() for r in (custom_rules or []) if r.strip() and not r.strip().startswith("#")]
-    ts_priority_rules = [_expand_rule_targets(r) for r in cleaned_custom_rules if "__TAILSCALE_PROXY__" in r]
-    rules = list(ts_priority_rules)
-    # 1. Fake-IP 豁免直连域名规则 (绕过 fake-ip，位于 Tailscale 前置规则之后)
+    ts_group_rules = [line for g in route_groups if g.get("default_target") == "__TAILSCALE_PROXY__" for line in _group_rules(g)]
+    rules = [*ts_group_rules, *[_expand_rule_targets(r) for r in cleaned_custom_rules if "__TAILSCALE_PROXY__" in r]]
+    # 1. 默认直连域名（绕开 Fake-IP，位于 Tailscale 前置规则之后）
     if fake_ip_bypass_domains:
         for dom in fake_ip_bypass_domains:
             dom = dom.strip()
@@ -422,15 +433,8 @@ def build_clash_config(
 
     # 5. 用户级独立分流策略组卡片规则 (Gemini / Claude / OpenAI / AI 编程 / 自定义)
     for g in route_groups:
-        g_name = g["name"]
-        for dom in g.get("domains", []):
-            rules.append(f"DOMAIN-SUFFIX,{dom},{g_name}")
-        for dom in g.get("exact_domains", []):
-            rules.append(f"DOMAIN,{dom},{g_name}")
-        for kw in g.get("keywords", []):
-            rules.append(f"DOMAIN-KEYWORD,{kw},{g_name}")
-        for cidr in g.get("ip_cidrs", []):
-            rules.append(f"IP-CIDR,{cidr},{g_name},no-resolve")
+        if g.get("default_target") != "__TAILSCALE_PROXY__":
+            rules.extend(_group_rules(g))
 
     for r in DEFAULT_RULES:
         expanded = _expand_rule_targets(r)
