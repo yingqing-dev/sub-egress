@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.5] - 2026-12-19
+### Fixed
+- Hide the embedded Tailscale opt-in toggle on the `FlClash` tab, always emit `include_tailscale=false`, and update the client hint to remind users to enable FlClash's built-in Tailscale in app settings (new Concord-based FlClash no longer supports legacy `proxies[].type: tailscale`).
+- Only enforce `ts_hostname` validation on `clash` and `stash` tabs so switching to `FlClash` never leaves copy/QR actions disabled.
+- Rewrite `IP-CIDR,100.64.0.0/10,DIRECT,no-resolve` to route through the emitted `type: tailscale` proxy node when `include_tailscale=true`, fixing Tailnet-only internal domain access on clients without a system `utun0` (e.g. HarmonyOS ClashBox / iOS Stash).
+
 ## [0.13.4] - 2026-12-19
 ### Fixed
 - Allow admins to edit their own private sources in `AdminSources` (returning `can_edit: true`, full `url`, and `raw_content` for `local_yaml` only when `owner_user_id == admin.id`, while keeping other tenants' private sources masked and read-only).
