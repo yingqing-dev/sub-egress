@@ -170,6 +170,54 @@ proxies:
     assert "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve" in config_no_ts["rules"]
 
 
+def test_tailscale_proxy_placeholder_precedes_fake_ip_bypass_direct():
+    nodes = [
+        {
+            "display_name": "[MC] 🌐 Tailnet 通道",
+            "original_name": "Tailnet 通道",
+            "source_name": "MC",
+            "country_code": "OTHER",
+            "is_residential": False,
+            "config_json": {"type": "tailscale", "name": "Tailnet 通道", "auth-key": "tskey-auth-test", "dialer_only": True},
+        },
+        _sample_node(),
+    ]
+    custom_rules = [
+        "DOMAIN,cloud.example.test,__TAILSCALE_PROXY__",
+        "DOMAIN,video.example.test,__TAILSCALE_PROXY__",
+        "DOMAIN,other.example.test,__MAIN_PROXY__",
+    ]
+    cfg_on = yaml.safe_load(
+        build_clash_config(
+            nodes,
+            fake_ip_bypass_domains=["example.test"],
+            custom_rules=custom_rules,
+            include_tailscale=True,
+        )
+    )
+    rules_on = cfg_on["rules"]
+    bypass_idx = rules_on.index("DOMAIN-SUFFIX,example.test,DIRECT")
+    cloud_idx = rules_on.index("DOMAIN,cloud.example.test,[MC] 🌐 Tailnet 通道")
+    video_idx = rules_on.index("DOMAIN,video.example.test,[MC] 🌐 Tailnet 通道")
+    other_idx = rules_on.index("DOMAIN,other.example.test,[7897] 主出站")
+    assert cloud_idx < bypass_idx
+    assert video_idx < bypass_idx
+    assert bypass_idx < other_idx
+
+    cfg_off = yaml.safe_load(
+        build_clash_config(
+            nodes,
+            fake_ip_bypass_domains=["example.test"],
+            custom_rules=custom_rules,
+            include_tailscale=False,
+        )
+    )
+    rules_off = cfg_off["rules"]
+    assert "DOMAIN,cloud.example.test,DIRECT" in rules_off
+    assert "DOMAIN,video.example.test,DIRECT" in rules_off
+    assert all("__TAILSCALE_PROXY__" not in r for r in rules_off)
+
+
 def test_manual_route_group_is_manual_only_and_region_selector_dedupes_dynamic():
     from app.builder import MANUAL_GROUP_NAME
 
