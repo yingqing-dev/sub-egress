@@ -32,11 +32,11 @@ jobs:
 
       - name: Run Ruff Lint
         run: |
-          uv run --locked --extra dev ruff check backend/app backend/tests
+          uv run --locked --extra dev ruff check backend/app backend/tests tests tool/hooks
 
       - name: Validate Python Syntax
         run: |
-          uv run --locked --extra dev python -m py_compile backend/app/main.py backend/app/api.py backend/app/builder.py
+          uv run --locked --extra dev python -m compileall -q backend/app
 
       - name: Run tests
         env:
@@ -56,8 +56,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Build Vue frontend
+      - name: Test and build Vue frontend
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm test
           npm run build
