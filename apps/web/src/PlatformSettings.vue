@@ -1,0 +1,458 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { SwitchRoot, SwitchThumb } from "reka-ui";
+import {
+  Activity,
+  AlertCircle,
+  CheckCircle2,
+  Clock3,
+  Globe2,
+  RefreshCw,
+  Router,
+  Save,
+  SlidersHorizontal,
+  UserPlus,
+} from "@lucide/vue";
+import type { Rule, Workspace } from "@egress/contracts";
+import FieldSelect from "@egress/ui/FieldSelect.vue";
+import DirectedRules from "./DirectedRules.vue";
+import { cloneValue, useSave } from "./state";
+
+const props = defineProps<{ model: Workspace }>();
+const source = cloneValue(props.model.platform);
+const config = ref({
+  ...source,
+  registration: source.registration ?? false,
+  syncMinutes: source.syncMinutes ?? 120,
+  pingMinutes: source.pingMinutes ?? 5,
+  regions: source.regions ?? "JP",
+});
+const rules = ref<Rule[]>(cloneValue(source.rules));
+const feedback = ref<{ kind: "success" | "error"; text: string }>();
+const save = useSave();
+const formatNames = {
+  clash: "Clash / Mihomo",
+  stash: "Stash",
+  "sing-box": "Sing-box",
+  base64: "Base64",
+};
+const nativeCount = computed(
+  () =>
+    config.value.native
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#")).length,
+);
+const regionCount = computed(() => {
+  const value = config.value.regions.trim();
+  if (!value) return 0;
+  if (["*", "ALL"].includes(value.toUpperCase())) return 8;
+  return new Set(
+    value
+      .toUpperCase()
+      .split(/[,\s，]+/)
+      .map((item) => item.trim())
+      .filter(Boolean),
+  ).size;
+});
+async function submit() {
+  feedback.value = undefined;
+  try {
+    await save.mutateAsync({
+      path: "admin/platform",
+      method: "PUT",
+      data: {
+        ...config.value,
+        regions: config.value.regions.trim(),
+        interval: Number(config.value.interval),
+        syncMinutes: Number(config.value.syncMinutes),
+        pingMinutes: Number(config.value.pingMinutes),
+        rules: rules.value,
+        native: config.value.native.trim(),
+      },
+    });
+    feedback.value = {
+      kind: "success",
+      text: "平台默认配置已保存，新生成的订阅和后续后台任务使用新配置。",
+    };
+  } catch (failure) {
+    feedback.value = {
+      kind: "error",
+      text:
+        failure instanceof Error ? failure.message : "保存失败，请稍后重试。",
+    };
+  }
+}
+</script>
+
+<template>
+  <div class="pageStack">
+    <div class="summaryGrid">
+      <div class="summaryCard">
+        <span class="summaryIcon"><Router /></span>
+        <div>
+          <small>默认输出格式</small
+          ><strong class="textValue">{{ formatNames[config.target] }}</strong>
+        </div>
+      </div>
+      <div class="summaryCard">
+        <span class="summaryIcon green"><Clock3 /></span>
+        <div>
+          <small>订阅更新间隔</small
+          ><strong>{{ config.interval }}<small>小时</small></strong>
+        </div>
+      </div>
+      <div class="summaryCard">
+        <span class="summaryIcon orange"><Activity /></span>
+        <div>
+          <small>自动测活</small
+          ><strong
+            >{{ config.pingMinutes || "关闭"
+            }}<small v-if="config.pingMinutes">分钟</small></strong
+          >
+        </div>
+      </div>
+      <div class="summaryCard">
+        <span class="summaryIcon purple"><Globe2 /></span>
+        <div>
+          <small>地区选择器</small
+          ><strong>{{ regionCount }}<small>个地区</small></strong>
+        </div>
+      </div>
+    </div>
+
+    <form
+      id="platformForm"
+      class="formStack platformForm"
+      @submit.prevent="submit"
+    >
+      <section>
+        <div class="panelHead">
+          <div>
+            <h2>访问与默认出口</h2>
+            <p>控制新设备的默认输出与是否允许自助注册，不影响已有订阅令牌。</p>
+          </div>
+          <span class="badge blue">平台级</span>
+        </div>
+        <div class="formGrid three settingsFields">
+          <div class="field">
+            <span>默认输出格式</span>
+            <FieldSelect
+              v-model="config.target"
+              label="默认输出格式"
+              :options="['clash', 'stash', 'sing-box', 'base64'] as const"
+              :labels="formatNames"
+            />
+            <small class="hint">设备没有指定 target 时使用。</small>
+          </div>
+          <label class="field">
+            <span>地区选择器 <small>JP,HK,SG 或 *</small></span>
+            <input
+              v-model="config.regions"
+              maxlength="200"
+              placeholder="JP"
+              autocomplete="off"
+            />
+            <small class="hint"
+              >仅生成指定地区的自动与手动选择器，* 代表全部。</small
+            >
+          </label>
+          <label class="field">
+            <span>订阅更新间隔 <small>小时</small></span>
+            <input
+              v-model.number="config.interval"
+              type="number"
+              min="1"
+              max="168"
+              required
+            />
+            <small class="hint"
+              >写入客户端配置的更新周期，1 至 168 小时。</small
+            >
+          </label>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon purple"><UserPlus /></span>
+          <div>
+            <strong>开放自助注册</strong>
+            <small
+              >允许访客在登录页创建新账号；本地开发环境当前{{
+                config.registration ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.registration ? 'green' : ''">{{
+            config.registration ? "开放" : "关闭"
+          }}</span>
+          <SwitchRoot aria-label="开放自助注册" v-model="config.registration"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+      </section>
+
+      <section>
+        <div class="panelHead">
+          <div>
+            <h2>同步与测活</h2>
+            <p>本地开发服务会自动执行远程订阅同步和节点连接测活。</p>
+          </div>
+          <span class="badge" :class="config.pingMinutes ? 'green' : 'orange'">
+            <Activity />{{ config.pingMinutes ? "测活已开启" : "测活已关闭" }}
+          </span>
+        </div>
+        <div class="scheduleGrid">
+          <label class="scheduleCard">
+            <span class="scheduleIcon blue"><RefreshCw /></span>
+            <div>
+              <strong>上游订阅同步</strong>
+              <small
+                >按间隔重新获取带 HTTPS
+                地址的订阅源；失败时保留上次节点。</small
+              >
+              <span class="numberInput">
+                <input
+                  v-model.number="config.syncMinutes"
+                  type="number"
+                  min="5"
+                  max="1440"
+                  required
+                />分钟
+              </span>
+            </div>
+          </label>
+          <label class="scheduleCard">
+            <span class="scheduleIcon orange"><Activity /></span>
+            <div>
+              <strong>节点自动测活</strong>
+              <small>更新节点延迟和异常状态，填入 0 可暂停后台测活。</small>
+              <span class="numberInput">
+                <input
+                  v-model.number="config.pingMinutes"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  required
+                />分钟
+              </span>
+            </div>
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <div class="panelHead">
+          <div>
+            <div class="panelTitleRow">
+              <h2>平台原生规则</h2>
+              <span class="badge">高级</span>
+              <span class="countPill">{{ nativeCount }}</span>
+            </div>
+            <p>
+              插入到所有成员的基础规则中。Tailscale 等占位目标会按设备配置解析。
+            </p>
+          </div>
+        </div>
+        <label class="field nativeField">
+          <span>规则内容</span>
+          <textarea
+            v-model="config.native"
+            rows="7"
+            spellcheck="false"
+            placeholder="DOMAIN,cloud.example.com,__TAILSCALE_PROXY__&#10;DOMAIN-SUFFIX,example.com,Proxy"
+          ></textarea>
+          <small class="hint"
+            >每行一条规则，支持 __MAIN_PROXY__、__PREMIUM_PROXY__ 与
+            __TAILSCALE_PROXY__。</small
+          >
+        </label>
+      </section>
+
+      <section>
+        <DirectedRules v-model="rules" />
+      </section>
+
+      <section class="saveBar">
+        <p
+          v-if="feedback"
+          class="notice"
+          :class="feedback.kind === 'error' ? 'error' : ''"
+          role="status"
+        >
+          <AlertCircle v-if="feedback.kind === 'error'" /><CheckCircle2
+            v-else
+          />{{ feedback.text }}
+        </p>
+        <div class="saveActions">
+          <small><SlidersHorizontal />保存后立即用于新生成的订阅。</small>
+          <button class="uiBtn primary" :disabled="save.isPending.value">
+            <Save />{{ save.isPending.value ? "正在保存…" : "保存平台配置" }}
+          </button>
+        </div>
+      </section>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.summaryCard strong.textValue {
+  font-size: 18px;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+.platformForm,
+.settingsFields {
+  max-width: none;
+}
+.registrationRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--bg);
+}
+.registrationRow > div {
+  flex: 1;
+  min-width: 0;
+}
+.registrationRow strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 640;
+}
+.registrationRow small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.scheduleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 19px;
+}
+.scheduleCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--bg);
+}
+.scheduleIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.scheduleIcon.orange {
+  color: #b26122;
+  background: #fff0de;
+}
+:global(.dark) .scheduleIcon.orange {
+  color: #ffbc76;
+  background: #493018;
+}
+.scheduleIcon svg {
+  width: 17px;
+  height: 17px;
+}
+.scheduleCard > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.scheduleCard strong {
+  font-size: 12px;
+  font-weight: 640;
+}
+.scheduleCard small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+.numberInput {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.numberInput input {
+  width: 86px;
+  height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 12px system-ui;
+}
+.numberInput input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.nativeField {
+  margin-top: 17px;
+}
+.nativeField textarea {
+  min-height: 155px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.saveBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+}
+.saveBar .notice {
+  flex: 1;
+  min-width: 240px;
+}
+.saveActions {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-left: auto;
+}
+.saveActions small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.saveActions small svg {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 700px) {
+  .scheduleGrid {
+    grid-template-columns: 1fr;
+  }
+  .registrationRow {
+    flex-wrap: wrap;
+  }
+  .registrationRow > div {
+    flex-basis: calc(100% - 90px);
+  }
+  .saveActions {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+</style>

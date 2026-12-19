@@ -1,0 +1,38 @@
+{
+  "name": "sub-egress",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.5",
+  "scripts": {
+    "dev": "tsx apps/api/src/local.ts",
+    "check": "vue-tsc --noEmit",
+    "test": "vitest run apps packages",
+    "build": "pnpm check && vite build apps/web"
+  },
+  "dependencies": {
+    "@hono/node-server": "1",
+    "@lucide/vue": "^1.94.0",
+    "@tailwindcss/vite": "4",
+    "@tanstack/vue-query": "^5.108.9",
+    "drizzle-orm": "^0.45.4",
+    "hono": "4",
+    "pinia": "^4.1.1",
+    "reka-ui": "^2.12.0",
+    "tailwindcss": "4",
+    "vue": "3",
+    "vue-router": "4",
+    "yaml": "^2.9.1",
+    "zod": "4"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "@vitejs/plugin-vue": "6",
+    "@vue/devtools-api": "^8.2.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "5",
+    "vite": "8",
+    "vitest": "4",
+    "vue-tsc": "3"
+  }
+}

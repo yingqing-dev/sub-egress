@@ -1,0 +1,14 @@
+{
+  "name": "@egress/ui",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": {
+    "./Modal.vue": "./src/Modal.vue",
+    "./FieldSelect.vue": "./src/FieldSelect.vue"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.94.0",
+    "reka-ui": "^2.12.0"
+  }
+}

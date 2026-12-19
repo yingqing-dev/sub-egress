@@ -1,0 +1,17 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!apps/
+!apps/*/
+!apps/*/package.json
+!apps/web/index.html
+!apps/web/vite.config.ts
+!apps/*/src/
+!apps/*/src/**
+!packages/
+!packages/*/
+!packages/*/package.json
+!packages/*/src/
+!packages/*/src/**

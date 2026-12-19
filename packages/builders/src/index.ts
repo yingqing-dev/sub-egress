@@ -1,0 +1,513 @@
+import { stringify } from "yaml";
+import type { Group, ProxyConfig, Rule } from "@egress/contracts";
+import type { subscriptionOptions } from "@egress/core";
+import { RULES, TUN_CONFIG, DNS_CONFIG, SNIFFER_CONFIG } from "./defaults";
+import { compile } from "./policy";
+import { params } from "./protocol";
+import {
+  DYNAMIC_GLOBAL_GROUP,
+  DYNAMIC_PREMIUM_GROUP,
+  MANUAL_GROUP,
+  PREMIUM_GROUP,
+  extractDynamicGroups,
+  extractRegionSelectors,
+  extractSourceGroups,
+  resolveRouteCandidates,
+  uniqueStrings,
+  type ProxyGroup,
+  type RuntimeNode,
+} from "./groups";
+import { buildSing } from "./sing";
+export { compile, RULES };
+
+type Options = NonNullable<ReturnType<typeof subscriptionOptions>>;
+type Entry = {
+  config: ProxyConfig;
+  premium: boolean;
+  source?: string;
+  sourceId?: number;
+};
+function uri(proxy: ProxyConfig) {
+  const host = String(proxy.server).includes(":")
+    ? "[" + proxy.server + "]"
+    : proxy.server;
+  const end = "@" + host + ":" + proxy.port;
+  const tag = "#" + encodeURIComponent(proxy.name);
+  if (proxy.type === "ss")
+    return (
+      "ss://" +
+      Buffer.from(proxy.cipher + ":" + proxy.password + end).toString(
+        "base64",
+      ) +
+      tag
+    );
+  if (["trojan", "vless", "hysteria2", "anytls"].includes(proxy.type)) {
+    const query = params(proxy);
+    return (
+      (proxy.type === "hysteria2" ? "hy2" : proxy.type) +
+      "://" +
+      encodeURIComponent(
+        String(proxy.type === "vless" ? proxy.uuid : proxy.password),
+      ) +
+      end +
+      (proxy.type === "anytls" ? "/?" : "?") +
+      query +
+      tag
+    );
+  }
+  if (proxy.type === "vmess")
+    return (
+      "vmess://" +
+      Buffer.from(
+        JSON.stringify({
+          v: "2",
+          ps: proxy.name,
+          add: proxy.server,
+          port: proxy.port,
+          id: proxy.uuid,
+          aid: proxy.alterId ?? 0,
+          net: proxy.network ?? "tcp",
+          tls: proxy.tls ? "tls" : "",
+        }),
+      ).toString("base64")
+    );
+}
+function zeroBandwidth(value: unknown) {
+  if (value == null || value === "") return true;
+  if (typeof value === "number") return value <= 0;
+  if (typeof value === "boolean") return false;
+  const first = String(value).trim().split(/\s+/)[0];
+  return first ? Number(first) <= 0 : true;
+}
+function sanitized(proxy: ProxyConfig, stash: boolean) {
+  for (const key of Object.keys(proxy))
+    if (proxy[key] == null) delete proxy[key];
+  if (proxy.type === "vless") {
+    if (
+      proxy.network === "xhttp" &&
+      !Object.keys((proxy["xhttp-opts"] as object) ?? {}).length
+    )
+      proxy["xhttp-opts"] = { mode: "auto" };
+    if (stash) {
+      delete proxy.cipher;
+      delete proxy.alterId;
+    }
+  }
+  if (proxy.type === "anytls") delete proxy["padding-scheme"];
+  if (proxy.type === "hysteria2")
+    for (const key of ["up", "down"])
+      if (zeroBandwidth(proxy[key])) delete proxy[key];
+}
+function groupOutput(group: ProxyGroup) {
+  return {
+    name: group.name,
+    type: group.type,
+    proxies: group.proxies,
+    ...(group.url ? { url: group.url, interval: group.interval } : {}),
+    ...(group.type === "url-test" && group.tolerance != null
+      ? { tolerance: group.tolerance }
+      : {}),
+  };
+}
+export function build(
+  entries: Entry[],
+  options: Options,
+  rules: Rule[],
+  port: number,
+  groups: Group[] = [],
+  native = "",
+  terminal = 7898,
+  regions = "JP",
+) {
+  const stash = options.client === "stash";
+  const mainName = "[" + port + "] 主出站",
+    terminalName = "[" + terminal + "] 副出站";
+  if (!entries.length && options.format === "clash") {
+    const selectors = [
+      { name: mainName, type: "select", proxies: ["DIRECT"] },
+      { name: PREMIUM_GROUP, type: "select", proxies: [mainName, "DIRECT"] },
+    ];
+    if (!stash)
+      selectors.push(
+        { name: terminalName, type: "select", proxies: ["DIRECT"] },
+        {
+          name: "GLOBAL",
+          type: "select",
+          proxies: [mainName, PREMIUM_GROUP, terminalName, "DIRECT"],
+        },
+      );
+    return {
+      type: "text/yaml",
+      body: stringify({
+        "mixed-port": port,
+        "allow-lan": true,
+        mode: "rule",
+        "log-level": "info",
+        proxies: [],
+        "proxy-groups": selectors,
+        rules: [`MATCH,${mainName}`],
+      }),
+    };
+  }
+  const used = new Set([
+    mainName,
+    terminalName,
+    MANUAL_GROUP,
+    PREMIUM_GROUP,
+    "GLOBAL",
+    "PROXY",
+    "PREMIUM",
+    "direct",
+    "DIRECT",
+    "REJECT",
+    DYNAMIC_GLOBAL_GROUP,
+    DYNAMIC_PREMIUM_GROUP,
+    ...groups.map((group) => group.name),
+  ]);
+  let proxies: ProxyConfig[] = [],
+    runtime: RuntimeNode[] = [];
+  const alias = new Map<string, string>(),
+    dialers = new Map<ProxyConfig, string>();
+
+  for (const entry of entries) {
+    const proxy = { ...entry.config };
+    const scoped = String(entry.sourceId ?? entry.source ?? "") + ":";
+    const original = String(proxy.original_name ?? proxy.name);
+    const country = String(proxy.country_code ?? "").toUpperCase();
+    const manual = Boolean(entry.config.manual_only);
+    const dialerOnly =
+      Boolean(entry.config.dialer_only) || proxy.type === "tailscale";
+    const excluded = manual || dialerOnly || proxy.type === "tailscale";
+    if (
+      options.format !== "clash" &&
+      (excluded || ["xhttp", "splithttp"].includes(String(proxy.network)))
+    )
+      continue;
+    if (
+      options.format === "sing-box" &&
+      ![
+        "ss",
+        "vmess",
+        "vless",
+        "trojan",
+        "anytls",
+        "hysteria2",
+        "tuic",
+        "socks5",
+        "http",
+      ].includes(proxy.type)
+    )
+      continue;
+    if (proxy.type === "tailscale") {
+      if (!options.include || options.format !== "clash") continue;
+      if (options.hostname) proxy.hostname = options.hostname;
+      if (stash) {
+        delete proxy["state-dir"];
+        if (
+          !proxy.hostname ||
+          (proxy.hostname === "flclash-client" && !options.hostname)
+        )
+          proxy.hostname = "stash-ios";
+      }
+    }
+    sanitized(proxy, stash);
+    let suffix = 1;
+    while (used.has(proxy.name))
+      proxy.name = entry.config.name + " " + ++suffix;
+    used.add(proxy.name);
+    alias.set(scoped + original, proxy.name);
+    if (!alias.has(original)) alias.set(original, proxy.name);
+    if (typeof proxy["dialer-proxy"] === "string") dialers.set(proxy, scoped);
+    for (const key of [
+      "manual_only",
+      "dialer_only",
+      "original_name",
+      "legacy_order",
+      "country_code",
+      "source_name",
+      "source_tier",
+      "is_residential",
+      "display_name",
+      "country_flag",
+    ])
+      delete proxy[key];
+    proxies.push(proxy);
+    runtime.push({
+      name: proxy.name,
+      country,
+      premium: entry.premium,
+      manual,
+      dialer: dialerOnly,
+    });
+  }
+  for (const [proxy, scope] of dialers) {
+    const target = String(proxy["dialer-proxy"]);
+    const mapped = alias.get(scope + target) ?? alias.get(target);
+    if (mapped && mapped !== proxy.name) proxy["dialer-proxy"] = mapped;
+    else delete proxy["dialer-proxy"];
+  }
+  const order = proxies
+    .map((_, index) => index)
+    .sort(
+      (left, right) =>
+        (runtime[left]!.country < runtime[right]!.country
+          ? -1
+          : runtime[left]!.country > runtime[right]!.country
+            ? 1
+            : 0) || left - right,
+    );
+  proxies = order.map((index) => proxies[index]!);
+  runtime = order.map((index) => runtime[index]!);
+  if (options.format === "base64")
+    return {
+      type: "text/plain",
+      body: Buffer.from(
+        proxies
+          .map(uri)
+          .filter((value): value is string => Boolean(value))
+          .join("\n"),
+      ).toString("base64"),
+    };
+  if (options.format === "sing-box")
+    return {
+      type: "application/json",
+      body: JSON.stringify(
+        buildSing(proxies, runtime, rules, native, groups, port, regions),
+      ),
+    };
+
+  const standard = runtime
+    .filter((node) => !node.premium && !node.manual && !node.dialer)
+    .map((node) => node.name);
+  const premium = runtime
+    .filter((node) => node.premium && !node.manual && !node.dialer)
+    .map((node) => node.name);
+  const manual = runtime
+    .filter((node) => node.manual && !node.dialer)
+    .map((node) => node.name);
+  const dynamic = extractDynamicGroups(runtime);
+  const sources = extractSourceGroups(runtime);
+  const regional = extractRegionSelectors(dynamic, regions);
+  const standardDynamic = dynamic
+    .filter((group) => !group.premium)
+    .map((group) => group.name);
+  const premiumDynamic = dynamic
+    .filter((group) => group.premium)
+    .map((group) => group.name);
+  const standardSources = sources
+    .filter((group) => !group.premium)
+    .map((group) => group.name);
+  const premiumSources = sources
+    .filter((group) => group.premium)
+    .map((group) => group.name);
+  const regionNames = regional.map((group) => group.name);
+  const mainCandidates = standard.length
+    ? uniqueStrings([
+        ...(standardDynamic.includes(DYNAMIC_GLOBAL_GROUP)
+          ? [DYNAMIC_GLOBAL_GROUP]
+          : []),
+        ...standardSources,
+        ...regionNames,
+        ...standardDynamic,
+        ...standard,
+        ...premiumDynamic,
+        ...premiumSources,
+        ...premium,
+      ])
+    : uniqueStrings([
+        ...(premiumDynamic.includes(DYNAMIC_PREMIUM_GROUP)
+          ? [DYNAMIC_PREMIUM_GROUP]
+          : []),
+        ...premiumSources,
+        ...premiumDynamic,
+        ...premium,
+      ]);
+  const main: ProxyGroup = {
+    name: mainName,
+    type: "select",
+    proxies: mainCandidates.length ? mainCandidates : ["DIRECT"],
+  };
+  const premiumCandidates = premium.length
+    ? uniqueStrings([
+        ...premiumDynamic,
+        ...premiumSources,
+        ...premium,
+        mainName,
+      ])
+    : uniqueStrings([
+        mainName,
+        ...standardDynamic,
+        ...standardSources,
+        ...standard,
+      ]);
+  const premiumGroup: ProxyGroup = {
+    name: PREMIUM_GROUP,
+    type: "select",
+    proxies: premiumCandidates.length ? premiumCandidates : ["DIRECT"],
+  };
+  const terminalCandidates = standard.length
+    ? uniqueStrings([
+        ...(dynamic.some((group) => group.country === "JP" && !group.premium)
+          ? [
+              dynamic.find((group) => group.country === "JP" && !group.premium)!
+                .name,
+            ]
+          : []),
+        ...standardSources,
+        ...standardDynamic,
+        ...standard,
+      ])
+    : uniqueStrings([...premiumSources, ...premiumDynamic, ...premium]);
+  const terminalGroup: ProxyGroup = {
+    name: terminalName,
+    type: "select",
+    proxies: terminalCandidates.length ? terminalCandidates : ["DIRECT"],
+  };
+  const globalGroup: ProxyGroup = {
+    name: "GLOBAL",
+    type: "select",
+    proxies: uniqueStrings([
+      mainName,
+      PREMIUM_GROUP,
+      terminalName,
+      ...regionNames,
+      ...standardDynamic,
+      ...standardSources,
+      "DIRECT",
+    ]),
+  };
+  const manualGroup: ProxyGroup = {
+    name: MANUAL_GROUP,
+    type: "select",
+    proxies: uniqueStrings([...manual, "DIRECT"]),
+  };
+
+  const tail = proxies.find((proxy) => proxy.type === "tailscale")?.name;
+  const active = groups.filter((group) => group.enabled);
+  const available = new Set([
+    "DIRECT",
+    mainName,
+    PREMIUM_GROUP,
+    ...(stash ? [] : [terminalName]),
+    ...regionNames,
+    ...standardDynamic,
+    ...standardSources,
+    ...premiumDynamic,
+    ...premiumSources,
+    ...(manual.length ? [MANUAL_GROUP] : []),
+  ]);
+  const covered = new Set(
+    regional.map((group) => group.proxies[0]).filter(Boolean),
+  );
+  const extra = [
+    ...regionNames,
+    ...standardDynamic.filter((name) => !covered.has(name)),
+  ];
+  const routeSelectors: ProxyGroup[] = active.map((group) => {
+    const target = group.default_target;
+    const candidates =
+      target === MANUAL_GROUP
+        ? uniqueStrings([...manual, "DIRECT"])
+        : target === "__TAILSCALE_PROXY__"
+          ? uniqueStrings([...(tail ? [tail] : []), "DIRECT"])
+          : resolveRouteCandidates(
+              target,
+              available,
+              [PREMIUM_GROUP, mainName, "DIRECT"],
+              mainName,
+              PREMIUM_GROUP,
+              "DIRECT",
+              extra,
+            );
+    return {
+      name: group.name,
+      type: "select",
+      proxies: candidates.length ? candidates : ["DIRECT"],
+    };
+  });
+  const policy = compile(
+    groups,
+    native,
+    rules,
+    runtime.map((node) => node.name),
+    tail,
+    RULES,
+    { main: mainName, premium: PREMIUM_GROUP },
+  );
+  const hasManualRoute = active.some(
+    (group) => group.default_target === MANUAL_GROUP,
+  );
+  const manualReferenced = policy.lines.some((line) =>
+    line.split(",").some((part) => part.trim() === MANUAL_GROUP),
+  );
+  const includeManual =
+    manual.length > 0 && (!hasManualRoute || manualReferenced);
+  const proxyGroups = [
+    main,
+    premiumGroup,
+    ...(stash ? [] : [terminalGroup, globalGroup]),
+    ...(includeManual ? [manualGroup] : []),
+    ...routeSelectors,
+    ...regional,
+    ...sources,
+    ...dynamic,
+  ].map(groupOutput);
+  const fakeIpFilter = [
+    ...DNS_CONFIG["fake-ip-filter"],
+    ...rules
+      .filter((rule) => rule.target === "DIRECT")
+      .flatMap((rule) => ["*." + rule.domain, rule.domain]),
+  ];
+  const common = {
+    "mixed-port": port,
+    "allow-lan": true,
+    mode: "rule",
+    "log-level": "info",
+    ipv6: false,
+    profile: { "store-selected": true },
+    dns: {
+      ...DNS_CONFIG,
+      "fake-ip-filter": fakeIpFilter,
+    },
+    proxies,
+    "proxy-groups": proxyGroups,
+    rules: policy.lines,
+  };
+  return {
+    type: "text/yaml",
+    body: stringify(
+      stash
+        ? common
+        : {
+            "mixed-port": port,
+            "allow-lan": true,
+            mode: "rule",
+            "log-level": "info",
+            ipv6: false,
+            "unified-delay": true,
+            "tcp-concurrent": true,
+            "find-process-mode": "strict",
+            profile: { "store-selected": true },
+            sniffer: SNIFFER_CONFIG,
+            tun: TUN_CONFIG,
+            listeners:
+              terminal === port
+                ? []
+                : [
+                    {
+                      name: "terminal-port-" + terminal,
+                      type: "mixed",
+                      listen: "127.0.0.1",
+                      port: terminal,
+                      udp: false,
+                      proxy: terminalName,
+                    },
+                  ],
+            dns: common.dns,
+            proxies,
+            "proxy-groups": proxyGroups,
+            rules: policy.lines,
+          },
+    ),
+  };
+}

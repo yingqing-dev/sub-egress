@@ -1,0 +1,157 @@
+<script setup lang="ts" generic="Value extends string">
+import {
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  SelectIcon,
+  SelectPortal,
+  SelectContent,
+  SelectViewport,
+  SelectItem,
+  SelectItemText,
+  SelectItemIndicator,
+} from "reka-ui";
+import { Check, ChevronsUpDown } from "@lucide/vue";
+const props = defineProps<{
+  label: string;
+  options: readonly Value[];
+  labels?: Record<string, string>;
+  empty?: string;
+}>();
+const value = defineModel<Value>({ required: true });
+function update(next: unknown) {
+  if (next === "empty" && props.empty) value.value = "" as Value;
+  else {
+    const selected = props.options.find((item) => "value:" + item === next);
+    if (selected !== undefined) value.value = selected;
+  }
+}
+</script>
+<template>
+  <SelectRoot
+    :model-value="value ? 'value:' + value : 'empty'"
+    @update:model-value="update"
+  >
+    <SelectTrigger class="fieldSelect" :aria-label="label">
+      <slot /><SelectValue class="selectedLabel">{{
+        value ? (labels?.[value] ?? value) : empty
+      }}</SelectValue>
+      <SelectIcon as-child><ChevronsUpDown class="chevrons" /></SelectIcon>
+    </SelectTrigger>
+    <SelectPortal>
+      <SelectContent
+        class="selectPopup"
+        position="popper"
+        align="start"
+        :side-offset="6"
+        :collision-padding="12"
+      >
+        <SelectViewport class="selectViewport">
+          <SelectItem v-if="empty" value="empty" class="selectEntry">
+            <SelectItemText>{{ empty }}</SelectItemText><SelectItemIndicator
+              ><Check
+            /></SelectItemIndicator>
+          </SelectItem>
+          <SelectItem
+            v-for="item in options"
+            :key="item"
+            :value="'value:' + item"
+            class="selectEntry"
+          >
+            <SelectItemText>{{
+              labels?.[item] ?? item
+            }}</SelectItemText><SelectItemIndicator
+              ><Check
+            /></SelectItemIndicator>
+          </SelectItem>
+        </SelectViewport>
+      </SelectContent>
+    </SelectPortal>
+  </SelectRoot>
+</template>
+<style scoped>
+.fieldSelect {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px #132f6010;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
+}
+.fieldSelect:hover {
+  background: var(--bg);
+  border-color: var(--muted);
+}
+.fieldSelect:is(:focus-visible, [data-state="open"]) {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.selectedLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chevrons,
+.selectEntry svg,
+.fieldSelect :slotted(svg) {
+  height: 16px;
+  width: 16px;
+  color: var(--muted);
+}
+.chevrons,
+.selectEntry > span:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.selectPopup {
+  z-index: 120;
+  min-width: max(168px, var(--reka-select-trigger-width));
+  max-width: min(390px, 90vw);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  box-shadow:
+    0 12px 36px #0b204521,
+    0 2px 6px #0b20450a;
+  overflow: hidden;
+}
+.selectViewport {
+  padding: 5px;
+  max-height: min(310px, var(--reka-select-content-available-height));
+}
+.selectEntry {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+.selectEntry[data-state="checked"],
+.selectEntry[data-state="checked"] svg {
+  color: var(--accent);
+}
+.selectEntry[data-highlighted] {
+  background: var(--tint);
+}
+label > .fieldSelect {
+  width: 100%;
+  margin-top: 7px;
+}
+</style>

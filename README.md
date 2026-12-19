@@ -11,6 +11,8 @@
 
 **sub-egress** 是一个面向个人极客与企业基础设施的现代化跨机场出站网关与订阅聚合调度平台。
 
+**TypeScript 2.0**：新版位于 `apps/` 和 `packages/`，使用 `Dockerfile.typescript` 构建。请先阅读[开发、迁移与生产运行说明](docs/typescript/README.md)。下方 Python 部署方式和默认 `Dockerfile` 仍用于旧版。
+
 彻底废弃黑盒抽屉逻辑，采用**纯粹二元制单一节点选择体系**与**带严格国家/属性边界的动态健康巡检**，原生支持 **Mihomo (ClashMeta)**、**Sing-box** 与 **Universal Base64** 订阅分发。
 
 ---

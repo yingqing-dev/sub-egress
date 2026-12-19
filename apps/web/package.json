@@ -1,0 +1,26 @@
+{
+  "name": "@egress/web",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "dependencies": {
+    "@egress/contracts": "workspace:*",
+    "@egress/core": "workspace:*",
+    "@egress/ui": "workspace:*",
+    "@lucide/vue": "^1.94.0",
+    "@simplewebauthn/browser": "13",
+    "@tailwindcss/vite": "4",
+    "@tanstack/vue-query": "^5.108.9",
+    "@vitejs/plugin-vue": "6",
+    "pinia": "^4.1.1",
+    "qrcode": "^1.5.4",
+    "reka-ui": "^2.12.0",
+    "vite": "8",
+    "vue": "3",
+    "vue-router": "4",
+    "zod": "4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
+  }
+}
