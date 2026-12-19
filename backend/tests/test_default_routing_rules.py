@@ -153,7 +153,7 @@ proxies:
             "config_json": parsed[1],
         },
     ]
-    config = yaml.safe_load(build_clash_config(nodes))
+    config = yaml.safe_load(build_clash_config(nodes, include_tailscale=True))
     proxies_by_name = {p["name"]: p for p in config["proxies"]}
     assert "[MC] 🌐 Tailnet 通道" in proxies_by_name
     assert "dialer_only" not in proxies_by_name["[MC] 🌐 Tailnet 通道"]

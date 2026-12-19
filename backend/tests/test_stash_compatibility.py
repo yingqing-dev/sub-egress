@@ -113,7 +113,7 @@ def _assert_group_integrity(config: dict) -> None:
 def test_clash_and_stash_sanitize_dirty_proxy_fields():
     nodes = _sample_dirty_nodes()
 
-    clash_cfg = yaml.safe_load(build_clash_config(nodes, client="clash"))
+    clash_cfg = yaml.safe_load(build_clash_config(nodes, client="clash", include_tailscale=True))
     stash_cfg = yaml.safe_load(build_clash_config(nodes, client="stash"))
 
     _assert_group_integrity(clash_cfg)
@@ -300,11 +300,17 @@ def test_tailscale_client_variants_and_hostname_override():
     assert clashbox_ts["hostname"] == "clashbox-harmony"
     assert clashbox_ts["state-dir"] == "ts-state"
 
-    # Explicit include_tailscale=False overrides generic client default
-    desktop_cfg = yaml.safe_load(build_clash_config(nodes, client="clash", include_tailscale=False))
+    # Generic Mihomo default (e.g. OpenClash router / WSL Mihomo) omits embedded tailscale safely
+    desktop_cfg = yaml.safe_load(build_clash_config(nodes, client="clash"))
     assert not [p for p in desktop_cfg["proxies"] if p["type"] == "tailscale"]
     desktop_corp = next(p for p in desktop_cfg["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
     assert "dialer-proxy" not in desktop_corp
+
+    # Explicit include_tailscale=False also overrides stash default
+    stash_no_ts = yaml.safe_load(build_clash_config(nodes, client="stash", include_tailscale=False))
+    assert not [p for p in stash_no_ts["proxies"] if p["type"] == "tailscale"]
+    stash_no_ts_corp = next(p for p in stash_no_ts["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
+    assert "dialer-proxy" not in stash_no_ts_corp
 
 
 @pytest.mark.asyncio
