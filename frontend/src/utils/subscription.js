@@ -42,6 +42,14 @@ const TARGET_QR_META = {
   }
 };
 
+export const TS_HOSTNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+
+export function isValidTsHostname(value) {
+  const cleaned = (value || '').trim();
+  if (!cleaned) return true;
+  return TS_HOSTNAME_RE.test(cleaned);
+}
+
 /**
  * Normalize subscription export target to one of clash, sing-box, or base64.
  */
@@ -54,7 +62,14 @@ export function normalizeTarget(target) {
 /**
  * Build the HTTPS subscription endpoint URL for a specific target format.
  */
-export function buildSubscriptionUrl({ origin, token, target, customName } = {}) {
+export function buildSubscriptionUrl({
+  origin,
+  token,
+  target,
+  customName,
+  includeTailscale = false,
+  tsHostname = ''
+} = {}) {
   if (!token) {
     return '';
   }
@@ -64,6 +79,13 @@ export function buildSubscriptionUrl({ origin, token, target, customName } = {})
   if (customName && customName.trim()) {
     params.append('name', customName.trim());
   }
+  if (normalized === 'clash' && includeTailscale) {
+    params.append('include_tailscale', 'true');
+    const cleanedHost = (tsHostname || '').trim();
+    if (cleanedHost && TS_HOSTNAME_RE.test(cleanedHost)) {
+      params.append('ts_hostname', cleanedHost);
+    }
+  }
   const queryStr = params.toString();
   return `${origin}/c/${token}?${queryStr}`;
 }
@@ -71,7 +93,15 @@ export function buildSubscriptionUrl({ origin, token, target, customName } = {})
 /**
  * Build the client deep-link scheme URL bound strictly to the given target format.
  */
-export function buildClientSchemeUrl({ target, origin, token, customName, defaultTitle } = {}) {
+export function buildClientSchemeUrl({
+  target,
+  origin,
+  token,
+  customName,
+  defaultTitle,
+  includeTailscale = false,
+  tsHostname = ''
+} = {}) {
   if (!token) {
     return null;
   }
@@ -79,7 +109,14 @@ export function buildClientSchemeUrl({ target, origin, token, customName, defaul
   const profileName = (customName && customName.trim()) || defaultTitle || 'sub-egress';
 
   if (normalized === 'clash') {
-    const subUrl = buildSubscriptionUrl({ origin, token, target: 'clash', customName });
+    const subUrl = buildSubscriptionUrl({
+      origin,
+      token,
+      target: 'clash',
+      customName,
+      includeTailscale,
+      tsHostname
+    });
     return `clash://install-config?url=${encodeURIComponent(subUrl)}&name=${encodeURIComponent(profileName)}`;
   }
 
@@ -101,11 +138,35 @@ export function getTargetQrMeta(target) {
 /**
  * Resolve the active QR code text, mode, hint, and import button state for a target.
  */
-export function resolveQrPayload({ target, qrMode = 'url', origin, token, customName, defaultTitle } = {}) {
+export function resolveQrPayload({
+  target,
+  qrMode = 'url',
+  origin,
+  token,
+  customName,
+  defaultTitle,
+  includeTailscale = false,
+  tsHostname = ''
+} = {}) {
   const meta = getTargetQrMeta(target);
   const effectiveMode = qrMode === 'scheme' && meta.supportsScheme ? 'scheme' : 'url';
-  const url = buildSubscriptionUrl({ origin, token, target: meta.target, customName });
-  const schemeUrl = buildClientSchemeUrl({ target: meta.target, origin, token, customName, defaultTitle });
+  const url = buildSubscriptionUrl({
+    origin,
+    token,
+    target: meta.target,
+    customName,
+    includeTailscale,
+    tsHostname
+  });
+  const schemeUrl = buildClientSchemeUrl({
+    target: meta.target,
+    origin,
+    token,
+    customName,
+    defaultTitle,
+    includeTailscale,
+    tsHostname
+  });
   const text = effectiveMode === 'scheme' && schemeUrl ? schemeUrl : url;
   const hint = effectiveMode === 'scheme' ? meta.schemeHint : meta.urlHint;
   const payloadLabel = effectiveMode === 'scheme' ? meta.schemeLabel : 'HTTPS 订阅链接';
