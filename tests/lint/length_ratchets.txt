@@ -1,8 +1,2 @@
 # Files allowed to exceed the 500-line default cap.
-# Lower these numbers as files are decomposed; never raise them without explicit review.
-frontend/src/App.vue 603
-frontend/src/components/AdminPanel.vue 566
-frontend/src/components/AdminSources.vue 604
-frontend/src/components/NodePool.vue 524
-frontend/src/components/SettingsModal.vue 633
-frontend/src/components/UserSecurityModal.vue 877
+# Currently empty: every source file under backend/app/ and frontend/src/ is <= 500 lines.
