@@ -4,6 +4,7 @@ const TARGET_QR_META = {
     queryTarget: 'clash',
     label: '通用 Clash',
     formatLabel: 'YAML (Clash / Mihomo)',
+    description: '适用于 OpenClash、ClashBox（鸿蒙）、Clash Verge 等客户端。',
     badgeClass:
       'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800',
     supportsScheme: true,
@@ -20,6 +21,7 @@ const TARGET_QR_META = {
     queryTarget: 'clash',
     label: 'FlClash',
     formatLabel: 'YAML (FlClash)',
+    description: '适用于 Mac / Windows / Linux / Android，默认不带订阅内嵌 Tailscale。',
     badgeClass:
       'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800',
     supportsScheme: true,
@@ -36,6 +38,7 @@ const TARGET_QR_META = {
     queryTarget: 'stash',
     label: 'Stash',
     formatLabel: 'YAML (Stash iOS)',
+    description: '适用于 iPhone / iPad，需要进公司内网时打开下方 Tailscale 开关即可。',
     badgeClass:
       'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/70 dark:text-cyan-300 dark:border-cyan-800',
     supportsScheme: true,
@@ -52,6 +55,7 @@ const TARGET_QR_META = {
     queryTarget: 'sing-box',
     label: 'Sing-box',
     formatLabel: 'JSON (Sing-box)',
+    description: '适用于 Sing-box / Hiddify 等 JSON 配置客户端。',
     badgeClass:
       'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800',
     supportsScheme: true,

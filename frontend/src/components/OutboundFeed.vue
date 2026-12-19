@@ -39,15 +39,9 @@
               <i class="fa-solid fa-cube"></i> Sing-box
             </button>
           </div>
-          <div class="flex items-center justify-between gap-2 flex-wrap mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-            <span>通用 Clash（OpenClash / ClashBox / Clash Verge）· FlClash（Mac / Win / Linux / Android）· Stash（iOS）</span>
-            <button type="button"
-                    @click="setTarget(selectedTarget === 'base64' ? 'clash' : 'base64')"
-                    :class="selectedTarget === 'base64' ? 'text-purple-600 dark:text-purple-400 font-semibold underline' : 'text-slate-400 hover:text-purple-500 dark:hover:text-purple-400'"
-                    class="transition cursor-pointer whitespace-nowrap">
-              {{ selectedTarget === 'base64' ? '已选 Base64 / URI（返回）' : 'Base64 / URI' }}
-            </button>
-          </div>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
+            {{ qrPayload.meta.description }}
+          </p>
         </div>
 
         <!-- 自定义订阅卡片名称 (Profile Name) -->
