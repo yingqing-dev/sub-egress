@@ -10,10 +10,11 @@ FORBIDDEN_INTERNAL_IMPORTS: dict[str, set[str]] = {
     "security.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "models", "oidc", "parsers", "routers", "source_migration", "syncer"},
     "identity_profile.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "main", "manage", "oidc", "parsers", "routers", "source_migration", "syncer"},
     "auth_webauthn.py": {"api", "api_deps", "builder", "db", "main", "manage", "oidc", "parsers", "routers", "source_migration", "syncer"},
-    "builder.py": {"api", "api_deps", "db", "main", "manage", "oidc", "routers", "syncer"},
-    "oidc.py": {"api", "api_deps", "db", "main", "manage", "routers", "syncer"},
-    "source_migration.py": {"api", "api_deps", "builder", "main", "manage", "oidc", "routers", "syncer"},
-    "db.py": {"api", "api_deps", "builder", "main", "manage", "oidc", "routers", "syncer"},
+    "builder.py": {"api", "api_deps", "db", "main", "manage", "oidc", "ping_worker", "routers", "syncer"},
+    "oidc.py": {"api", "api_deps", "db", "main", "manage", "ping_worker", "routers", "syncer"},
+    "source_migration.py": {"api", "api_deps", "builder", "builders", "main", "manage", "oidc", "ping_worker", "routers", "syncer"},
+    "db.py": {"api", "api_deps", "builder", "builders", "main", "manage", "oidc", "ping_worker", "routers", "syncer"},
+    "ping_worker.py": {"api", "api_deps", "builder", "builders", "main", "manage", "oidc", "routers", "syncer"},
     "syncer.py": {"api", "api_deps", "main", "manage", "routers"},
     "api_deps.py": {"api", "main", "manage", "routers"},
 }
@@ -66,5 +67,11 @@ def test_backend_layer_direction() -> None:
         if hits:
             rel = path.relative_to(ROOT).as_posix()
             violations.append(f"{rel} must stay self-contained under parsers/, found {hits}")
+
+    for path in sorted((APP_DIR / "builders").glob("*.py")):
+        hits = sorted(_imported_app_roots(path) - {"builders"})
+        if hits:
+            rel = path.relative_to(ROOT).as_posix()
+            violations.append(f"{rel} must stay self-contained under builders/, found {hits}")
 
     assert not violations, "Backend layering violations:\n" + "\n".join(violations)

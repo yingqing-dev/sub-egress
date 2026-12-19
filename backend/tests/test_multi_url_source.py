@@ -214,7 +214,7 @@ async def test_ping_single_node_reports_tls_cert_error(monkeypatch):
             raise ssl.SSLCertVerificationError(1, "certificate has expired")
         return None, FakeWriter()
 
-    monkeypatch.setattr("app.syncer.asyncio.open_connection", fake_open_connection)
+    monkeypatch.setattr("app.ping_worker.asyncio.open_connection", fake_open_connection)
 
     res_expired = await ping_single_node(
         "p3.example.test",
