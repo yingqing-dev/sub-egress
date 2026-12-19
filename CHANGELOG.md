@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.6] - 2026-12-19
+### Added
+- Support `__TAILSCALE_PROXY__` placeholder in `custom_rules`: rules containing it are hoisted before `fake_ip_bypass_domains` (`DOMAIN-SUFFIX,<root>,DIRECT`), expanding to the emitted `type: tailscale` proxy node when `include_tailscale=true` and `DIRECT` when `include_tailscale=false`.
+### Changed
+- Pass official Docker Hub base images (`python:3.14-slim` / `node:24-alpine`) via `build-args` in `.github/workflows/docker.yml` while keeping `Dockerfile` defaults unchanged for mainland/Gitea builds.
+
 ## [0.13.5] - 2026-12-19
 ### Fixed
 - Hide the embedded Tailscale opt-in toggle on the `FlClash` tab, always emit `include_tailscale=false`, and update the client hint to remind users to enable FlClash's built-in Tailscale in app settings (new Concord-based FlClash no longer supports legacy `proxies[].type: tailscale`).
