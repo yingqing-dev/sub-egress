@@ -5,16 +5,17 @@ ROOT = Path(__file__).resolve().parents[2]
 APP_DIR = ROOT / "backend" / "app"
 
 FORBIDDEN_INTERNAL_IMPORTS: dict[str, set[str]] = {
-    "version.py": {"api", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "models", "oidc", "parsers", "security", "source_migration", "syncer"},
-    "models.py": {"api", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "oidc", "parsers", "security", "source_migration", "syncer"},
-    "security.py": {"api", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "models", "oidc", "parsers", "source_migration", "syncer"},
-    "identity_profile.py": {"api", "auth_webauthn", "builder", "db", "main", "manage", "oidc", "parsers", "source_migration", "syncer"},
-    "auth_webauthn.py": {"api", "builder", "db", "main", "manage", "oidc", "parsers", "source_migration", "syncer"},
-    "builder.py": {"api", "db", "main", "manage", "oidc", "syncer"},
-    "oidc.py": {"api", "db", "main", "manage", "syncer"},
-    "source_migration.py": {"api", "builder", "main", "manage", "oidc", "syncer"},
-    "db.py": {"api", "builder", "main", "manage", "oidc", "syncer"},
-    "syncer.py": {"api", "main", "manage"},
+    "version.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "models", "oidc", "parsers", "routers", "security", "source_migration", "syncer"},
+    "models.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "oidc", "parsers", "routers", "security", "source_migration", "syncer"},
+    "security.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "identity_profile", "main", "manage", "models", "oidc", "parsers", "routers", "source_migration", "syncer"},
+    "identity_profile.py": {"api", "api_deps", "auth_webauthn", "builder", "db", "main", "manage", "oidc", "parsers", "routers", "source_migration", "syncer"},
+    "auth_webauthn.py": {"api", "api_deps", "builder", "db", "main", "manage", "oidc", "parsers", "routers", "source_migration", "syncer"},
+    "builder.py": {"api", "api_deps", "db", "main", "manage", "oidc", "routers", "syncer"},
+    "oidc.py": {"api", "api_deps", "db", "main", "manage", "routers", "syncer"},
+    "source_migration.py": {"api", "api_deps", "builder", "main", "manage", "oidc", "routers", "syncer"},
+    "db.py": {"api", "api_deps", "builder", "main", "manage", "oidc", "routers", "syncer"},
+    "syncer.py": {"api", "api_deps", "main", "manage", "routers"},
+    "api_deps.py": {"api", "main", "manage", "routers"},
 }
 
 

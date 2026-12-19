@@ -166,7 +166,7 @@ async def test_probe_multi_url_merges_nodes_and_counts_traffic_once(monkeypatch)
             return httpx.Response(200, text=ANYTLS_YAML, headers=headers)
         raise AssertionError(f"Unexpected URL: {url}")
 
-    monkeypatch.setattr("app.api.fetch_remote_subscription", fake_fetch)
+    monkeypatch.setattr("app.routers.sources.fetch_remote_subscription", fake_fetch)
     dummy_user = User(id=1, username="tester", password_hash="x", role="user")
 
     res = await probe_subscription_source(

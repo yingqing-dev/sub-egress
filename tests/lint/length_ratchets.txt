@@ -1,6 +1,5 @@
 # Files allowed to exceed the 500-line default cap.
 # Lower these numbers as files are decomposed; never raise them without explicit review.
-backend/app/api.py 2664
 backend/app/builder.py 1543
 backend/app/syncer.py 537
 frontend/src/App.vue 603
