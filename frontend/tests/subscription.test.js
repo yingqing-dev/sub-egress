@@ -185,4 +185,19 @@ test('tailscale opt-in params and hostname validation stay synced across URL and
     tsHostname: 'bad name!'
   });
   assert.equal(invalidIgnored, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=true`);
+
+  const flclashUrl = buildSubscriptionUrl({ origin: ORIGIN, token: TOKEN, target: 'flclash' });
+  assert.equal(flclashUrl, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=false`);
+
+  const stashDefault = buildSubscriptionUrl({ origin: ORIGIN, token: TOKEN, target: 'stash' });
+  assert.equal(stashDefault, `${ORIGIN}/c/${TOKEN}?target=stash`);
+
+  const stashOptIn = buildSubscriptionUrl({
+    origin: ORIGIN,
+    token: TOKEN,
+    target: 'stash',
+    includeTailscale: true,
+    tsHostname: 'iphone-12-mini'
+  });
+  assert.equal(stashOptIn, `${ORIGIN}/c/${TOKEN}?target=stash&include_tailscale=true&ts_hostname=iphone-12-mini`);
 });
