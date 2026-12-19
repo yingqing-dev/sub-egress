@@ -176,7 +176,7 @@ async function submit() {
           <div>
             <strong>开放自助注册</strong>
             <small
-              >允许访客在登录页创建新账号；本地开发环境当前{{
+              >允许访客在登录页创建新账号；当前{{
                 config.registration ? "已开启" : "保持关闭"
               }}。</small
             >
@@ -194,7 +194,7 @@ async function submit() {
         <div class="panelHead">
           <div>
             <h2>同步与测活</h2>
-            <p>本地开发服务会自动执行远程订阅同步和节点连接测活。</p>
+            <p>服务会自动执行远程订阅同步和节点连接测活。</p>
           </div>
           <span class="badge" :class="config.pingMinutes ? 'green' : 'orange'">
             <Activity />{{ config.pingMinutes ? "测活已开启" : "测活已关闭" }}

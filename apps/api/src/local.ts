@@ -25,7 +25,7 @@ function localAuth(): LocalAuth {
   }
 }
 const auth = localAuth();
-const { db, close } = await openLocal(false, "snapshot_complete");
+const { db, close } = await openLocal(false, process.env.SUB_EGRESS_DEV_SCHEMA);
 await seed(db);
 const app = new Hono();
 app.use("*", async (c, next) => {

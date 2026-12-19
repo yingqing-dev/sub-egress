@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-20
+### Changed
+- 改为 TypeScript 工作区，采用 Hono、Vue 和 PostgreSQL，统一构建、测试和部署入口。
+- 通过一致性快照迁移账号、凭据、订阅令牌、来源及规则，保留历史设备订阅地址。
+- 主分支移除旧版实现和配套工具，旧版本仍可从 Git 历史查阅。
+
 ## [0.13.7] - 2026-12-19
 ### Added
 - Support `__TAILSCALE_PROXY__` as a `default_target` for visible route group cards (e.g. `0️⃣ 私人内网`): offers `[<ts_node>, DIRECT]` when `include_tailscale=true` and `[DIRECT]` when `false`, and hoists its rules above `fake_ip_bypass_domains`.

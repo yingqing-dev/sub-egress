@@ -1,2 +1,0 @@
-# Files allowed to exceed the 500-line default cap.
-# Currently empty: every source file under backend/app/ and frontend/src/ is <= 500 lines.

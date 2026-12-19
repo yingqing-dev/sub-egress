@@ -7,56 +7,10 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@hono/node-server':
-        specifier: '1'
-        version: 1.19.20(hono@4.13.27)
-      '@lucide/vue':
-        specifier: ^1.94.0
-        version: 1.94.0(vue@3.5.48(typescript@5.9.3))
-      '@tailwindcss/vite':
-        specifier: '4'
-        version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-      '@tanstack/vue-query':
-        specifier: ^5.108.9
-        version: 5.108.9(vue@3.5.48(typescript@5.9.3))
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
-      hono:
-        specifier: '4'
-        version: 4.13.27
-      pinia:
-        specifier: ^4.1.1
-        version: 4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3))
-      reka-ui:
-        specifier: ^2.12.0
-        version: 2.12.0(vue@3.5.48(typescript@5.9.3))
-      tailwindcss:
-        specifier: '4'
-        version: 4.3.5
-      vue:
-        specifier: '3'
-        version: 3.5.48(typescript@5.9.3)
-      vue-router:
-        specifier: '4'
-        version: 4.6.5(vue@3.5.48(typescript@5.9.3))
-      yaml:
-        specifier: ^2.9.1
-        version: 2.9.1
-      zod:
-        specifier: '4'
-        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: '24'
         version: 24.19.5
-      '@vitejs/plugin-vue':
-        specifier: '6'
-        version: 6.1.2(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@5.9.3))
-      '@vue/devtools-api':
-        specifier: ^8.2.1
-        version: 8.2.1
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -72,6 +26,9 @@ importers:
       vitest:
         specifier: '4'
         version: 4.1.12(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      vue:
+        specifier: '3'
+        version: 3.5.48(typescript@5.9.3)
       vue-tsc:
         specifier: '3'
         version: 3.4.3(typescript@5.9.3)
@@ -102,9 +59,6 @@ importers:
       '@simplewebauthn/server':
         specifier: '13'
         version: 13.3.3
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -117,12 +71,13 @@ importers:
       openid-client:
         specifier: '6'
         version: 6.9.1
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
       undici:
         specifier: '7'
         version: 7.30.5
+      zod:
+        specifier: '4'
+        version: 4.6.7
+    devDependencies:
       vitest:
         specifier: '4'
         version: 4.1.12(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -135,9 +90,6 @@ importers:
       '@egress/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@egress/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@egress/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -165,6 +117,9 @@ importers:
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.48(typescript@5.9.3))
+      tailwindcss:
+        specifier: '4'
+        version: 4.3.5
       vite:
         specifier: '8'
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
@@ -200,11 +155,7 @@ importers:
         specifier: '4'
         version: 4.6.7
 
-  packages/core:
-    dependencies:
-      '@egress/contracts':
-        specifier: workspace:*
-        version: link:../contracts
+  packages/core: {}
 
   packages/database:
     dependencies:

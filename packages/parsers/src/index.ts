@@ -93,19 +93,44 @@ function uri(line: string) {
     "obfs-password": param("obfs-password"),
   };
 }
-const countries: Record<string, RegExp> = {
-  JP: /日本|东京|大阪|🇯🇵|japan|tokyo|\bjp\b/i,
-  US: /美国|洛杉矶|🇺🇸|united states|\bus\b/i,
-  HK: /香港|🇭🇰|hong kong|\bhk\b/i,
-  SG: /新加坡|狮城|🇸🇬|singapore|\bsg\b/i,
-  TW: /台湾|台灣|🇹🇼|taiwan|\btw\b/i,
-  DE: /德国|🇩🇪|germany|\bde\b/i,
-  GB: /英国|🇬🇧|london|\buk\b/i,
-  KR: /韩国|🇰🇷|korea|\bkr\b/i,
-};
+const countries: [string, RegExp, string][] = [
+  ["HK", /香港|\bhong ?kong\b/i, "🇭🇰"],
+  ["JP", /日本|东京|大阪|\b(japan|tokyo|osaka)\b/i, "🇯🇵"],
+  ["TW", /台湾|台灣|\b(taiwan|taipei)\b/i, "🇹🇼"],
+  ["SG", /新加坡|狮城|\bsingapore\b/i, "🇸🇬"],
+  [
+    "US",
+    /美国|洛杉矶|\b(united states|usa|america|los angeles|new york)\b|\bu\.s\./i,
+    "🇺🇸",
+  ],
+  ["KR", /韩国|\b(korea|seoul)\b/i, "🇰🇷"],
+  ["GB", /英国|\b(united kingdom|london|uk)\b/i, "🇬🇧"],
+  ["DE", /德国|\b(germany|frankfurt)\b/i, "🇩🇪"],
+  ["FR", /法国|\b(france|paris)\b/i, "🇫🇷"],
+  ["CA", /加拿大|\bcanada\b/i, "🇨🇦"],
+  ["AU", /澳大利亚|\b(australia|sydney)\b/i, "🇦🇺"],
+  ["RU", /俄罗斯|\b(russia|moscow)\b/i, "🇷🇺"],
+  ["TR", /土耳其|\bturkey\b/i, "🇹🇷"],
+  ["ES", /西班牙|\bspain\b/i, "🇪🇸"],
+  ["IT", /意大利|\bitaly\b/i, "🇮🇹"],
+  ["MY", /马来西亚|\bmalaysia\b/i, "🇲🇾"],
+  ["VN", /越南|\bvietnam\b/i, "🇻🇳"],
+  ["PH", /菲律宾|\bphilippines\b/i, "🇵🇭"],
+  ["ID", /印尼|\bindonesia\b/i, "🇮🇩"],
+  ["TH", /泰国|\bthailand\b/i, "🇹🇭"],
+  ["IN", /印度|\bindia\b/i, "🇮🇳"],
+  ["AE", /迪拜|阿联酋|\b(uae|dubai)\b/i, "🇦🇪"],
+  ["NG", /尼日利亚|\bnigeria\b/i, "🇳🇬"],
+  ["BR", /巴西|\bbrazil\b/i, "🇧🇷"],
+  ["AR", /阿根廷|\bargentina\b/i, "🇦🇷"],
+  ["MX", /墨西哥|\bmexico\b/i, "🇲🇽"],
+];
 export function country(name: string) {
+  const codes = name.toUpperCase().split(/[^A-Z]+/);
   return (
-    Object.keys(countries).find((code) => countries[code]!.test(name)) ??
+    countries.find(([, pattern]) => pattern.test(name))?.[0] ??
+    countries.find(([code]) => codes.includes(code))?.[0] ??
+    countries.find(([, , flag]) => name.includes(flag))?.[0] ??
     "OTHER"
   );
 }

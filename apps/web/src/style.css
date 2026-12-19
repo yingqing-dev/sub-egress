@@ -94,7 +94,7 @@ button.primary:hover {
   height: 32px;
 }
 .brand button,
-header em,
+header > button:last-child,
 .row strong {
   margin-left: auto;
 }

@@ -13,7 +13,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
-  Clock3,
   Copy,
   Eye,
   EyeOff,
@@ -645,7 +644,7 @@ async function copySecret() {
           </article>
         </div>
         <div v-else class="emptyState compactEmpty">
-          <Globe2 /><strong>本地尚未配置第三方登录</strong>
+          <Globe2 /><strong>尚未配置第三方登录</strong>
           <p>配置 OIDC 或 GitHub 凭据后，这里会出现对应的绑定入口。</p>
         </div>
       </section>

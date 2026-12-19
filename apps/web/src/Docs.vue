@@ -31,7 +31,7 @@ const endpoints = [
     method: "GET",
     path: "/health",
     title: "健康检查",
-    description: "确认本地服务可以连接开发数据库，不需要身份凭据。",
+    description: "确认服务可以连接数据库，不需要身份凭据。",
     icon: Activity,
   },
 ];

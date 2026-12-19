@@ -1,64 +1,38 @@
 name: CI
-
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [ main ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  backend:
-    name: Backend Lint & Tests
+  verify:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install uv==0.11.12
-          uv sync --locked --extra dev
-
-      - name: Run Ruff Lint
-        run: |
-          uv run --locked --extra dev ruff check backend/app backend/tests tests tool/hooks
-
-      - name: Validate Python Syntax
-        run: |
-          uv run --locked --extra dev python -m compileall -q backend/app
-
-      - name: Run tests
+    services:
+      postgres:
+        image: postgres:18-alpine
         env:
-          PYTHONPATH: backend
-        run: uv run --locked --extra dev python -m pytest tests backend/tests -q
-
-  frontend:
-    name: Frontend Build
-    runs-on: ubuntu-latest
+          POSTGRES_DB: sub_egress_dev
+          POSTGRES_USER: sub_egress_dev
+          POSTGRES_PASSWORD: ci-ephemeral-only
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U sub_egress_dev"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "24.12.0"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Test and build Vue frontend
-        working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund
-          npm test
-          npm run build
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+        env:
+          SUB_EGRESS_DEV_PASSWORD: ci-ephemeral-only

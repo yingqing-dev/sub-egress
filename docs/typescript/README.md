@@ -12,7 +12,7 @@ pnpm dev
 
 ## 生产运行
 
-`Dockerfile.typescript` 单独构建前后端，入口为 `apps/api/src/production.ts`，监听 `8000`。原 `Dockerfile` 仍构建 Python 版本。生产环境不使用 `pnpm dev`，不创建演示账号，也不读取本地开发凭据。
+根 `Dockerfile` 构建前后端，入口为 `apps/api/src/production.ts`，监听 `8000`。生产环境不使用 `pnpm dev`，不创建演示账号，也不读取本地开发凭据。
 
 - `PUBLIC_ORIGIN` 必须为不带末尾斜杠的 HTTPS 源站地址。反向代理保留原 Host、路径与查询参数，并禁用含订阅令牌的访问日志。`/health` 检查数据库连接。
 - `DATABASE_URL` 指向独立的 PostgreSQL 数据库，启动前用 `importSnapshot` 导入一致性快照。原库与新库不双写，切换前需核对用户、授权、令牌和订阅配置的增量变化。
@@ -22,7 +22,7 @@ pnpm dev
 ## 本地数据库与环境
 
 - 开发和测试需要独立的 PostgreSQL 18 数据库。将 `127.0.0.1:15432` 指向开发实例，数据库和角色均为 `sub_egress_dev`，角色需要创建 Schema 的权限。通过 `SUB_EGRESS_DEV_PASSWORD` 提供密码。
-- 本地服务使用 `snapshot_complete` Schema。旧库迁移应从只读快照导入，保留订阅令牌、账号、认证凭据、订阅源、节点、配额、测活结果、个人规则与平台设置。通过 `archive_rows` 保留已撤销的 API 密钥和未映射设置等历史记录。
+- 本地服务默认使用 `sandbox` Schema，可用 `SUB_EGRESS_DEV_SCHEMA` 显式选择已有开发 Schema。旧库迁移应从只读快照导入，保留订阅令牌、账号、认证凭据、订阅源、节点、配额、测活结果、个人规则与平台设置。通过 `archive_rows` 保留已撤销的 API 密钥和未映射设置等历史记录。
 - 本地仍默认由 `admin` 免密进入；迁移的密码哈希可以在输入原密码时继续验证，通行密钥公钥已转换为 SimpleWebAuthn 使用的 COSE 格式。
 - OIDC/GitHub 的本地客户端配置保存在被忽略的 `.git/local-dev/oauth.json`，权限为仅当前用户可读写；客户端密钥不进入仓库或日志。原通行密钥绑定在生产域名，本地 `127.0.0.1` 不能直接使用该 RP ID 完成 WebAuthn 登录；第三方登录的本地回调也取决于提供商是否登记了本地地址。
 - 迁移时自动同步间隔设为 120 分钟，自动测活间隔设为 5 分钟，客户端更新时间间隔沿用原设置。可在“全局设置”中调整。
@@ -59,6 +59,5 @@ pnpm dev
 - `packages/parsers`：Clash YAML、Sing-box JSON、URI 与 Base64 解析。
 - `packages/database`：Drizzle 表结构、连接与一次性旧库快照导入。
 - `packages/ui`：共享 Reka UI 组件。
-- `legacy` 对照仍位于原 `backend` 与 `frontend` 目录，不参与新版运行。
 
 构建检查包含 `vue-tsc --noEmit`。生产切换后已通过历史链接、Mihomo 与 Sing-box 内核检查。空节点配置使用内核内置 DIRECT，不重复声明同名节点。Sing-box 的本地混合端口保持 7890，未启用内嵌 Tailnet 时对应占位规则回落到直连。第三方授权入口、回调地址和 Passkey RP ID 已核对，未执行真人授权和签名。

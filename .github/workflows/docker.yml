@@ -46,8 +46,5 @@ jobs:
           file: ./Dockerfile
           push: true
           platforms: linux/amd64,linux/arm64
-          build-args: |
-            PYTHON_IMAGE=python:3.14-slim
-            NODE_IMAGE=node:24-alpine
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

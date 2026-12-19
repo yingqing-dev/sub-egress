@@ -1,45 +1,21 @@
 services:
   sub-egress:
-    image: ghcr.io/yunyingk/sub-egress:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: sub-egress
+    build: .
     restart: unless-stopped
     ports:
-      - "${PORT:-8000}:8000"
+      - "127.0.0.1:${PORT:-8000}:8000"
     environment:
-      - DATA_DIR=/data
-      - WEBAUTHN_ORIGIN=${WEBAUTHN_ORIGIN:-}
-      - SECRET_KEY=${SECRET_KEY:?Set a private random SECRET_KEY}
-      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
-      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
-      - GITHUB_REDIRECT_URI=${GITHUB_REDIRECT_URI:-}
-      # Uncomment DATABASE_URL to connect to external PostgreSQL or bundled postgres service:
-      # - DATABASE_URL=postgresql+asyncpg://dev:password@postgres:5432/sub_egress
-    volumes:
-      - sub_data:/data
-    # depends_on:
-    #   postgres:
-    #     condition: service_healthy
-
-  # Optional bundled PostgreSQL 18 service
-  # postgres:
-  #   image: postgres:18-alpine
-  #   container_name: sub-egress-db
-  #   restart: unless-stopped
-  #   environment:
-  #     POSTGRES_DB: sub_egress
-  #     POSTGRES_USER: dev
-  #     POSTGRES_PASSWORD: password
-  #   volumes:
-  #     - pg_data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U dev -d sub_egress"]
-  #     interval: 5s
-  #     timeout: 5s
-  #     retries: 5
-
-volumes:
-  sub_data:
-  # pg_data:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the HTTPS origin}
+      DATABASE_URL: ${DATABASE_URL:?Set the initialized PostgreSQL database URL}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_PROXY: ${GITHUB_PROXY:-}
+      SUBSCRIPTION_SYNC_PROXY: ${SUBSCRIPTION_SYNC_PROXY:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(response => process.exit(response.ok ? 0 : 1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

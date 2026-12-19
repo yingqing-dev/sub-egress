@@ -45,8 +45,6 @@ sub-egress 生成的 Clash / Sing-box 配置是一张有向无环图（DAG）：
 ## 图
 
 - [五层简化图（推荐）](clash-group-dag-layers-simple.svg) · [PNG](clash-group-dag-layers-simple.png)
-- [紧凑半级图](clash-group-dag-simple.svg) · [PNG](clash-group-dag-simple.png)
-- [真实 54 节点图](clash-group-dag.svg)
 
 ## 版本
 

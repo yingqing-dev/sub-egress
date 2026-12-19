@@ -1,36 +1,21 @@
-ARG PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim
-ARG NODE_IMAGE=docker.m.daocloud.io/library/node:24-alpine
-FROM ${NODE_IMAGE} AS frontend-build
-WORKDIR /frontend-src
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
-COPY pyproject.toml /pyproject.toml
-RUN npm run build
-
-FROM ${PYTHON_IMAGE}
-
-COPY --from=ghcr.io/astral-sh/uv:0.11.12 /uv /uvx /bin/
-
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE}
 WORKDIR /app
-
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1 \
-    UV_PROJECT_ENVIRONMENT=/opt/venv \
-    PATH="/opt/venv/bin:$PATH" \
-    DATA_DIR=/data \
-    FRONTEND_DIR=/frontend
-
-RUN mkdir -p /data /frontend
-
-COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
-
-COPY backend/app ./app
-COPY --from=frontend-build /frontend-src/dist /frontend
-
-VOLUME ["/data"]
+RUN npm install -g pnpm@9.15.5
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/builders/package.json packages/builders/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/core/package.json packages/core/
+COPY packages/database/package.json packages/database/
+COPY packages/parsers/package.json packages/parsers/
+COPY packages/ui/package.json packages/ui/
+RUN pnpm install --frozen-lockfile
+COPY apps apps
+COPY packages packages
+RUN pnpm build
+ENV NODE_ENV=production
+USER node
 EXPOSE 8000
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["node", "--import", "tsx", "apps/api/src/production.ts"]

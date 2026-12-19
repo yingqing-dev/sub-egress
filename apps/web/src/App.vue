@@ -218,7 +218,12 @@ function paletteKeys(event: KeyboardEvent) {
         </button>
         <div class="person">
           <b>{{ data?.me.username[0]?.toUpperCase() }}</b>
-          <span>{{ data?.me.username }}<small>本地开发</small></span>
+          <span
+            >{{ data?.me.username
+            }}<small>{{
+              data?.me.role === "admin" ? "管理员" : "成员"
+            }}</small></span
+          >
           <button
             class="ml-auto"
             aria-label="退出登录"
@@ -236,7 +241,6 @@ function paletteKeys(event: KeyboardEvent) {
         <button class="mobileLogout" @click="logout" aria-label="退出登录">
           <LogOut />
         </button>
-        <em>真实数据 · 本地开发</em>
         <button aria-label="刷新" title="刷新工作台" @click="refetch()">
           <RefreshCw :class="{ 'animate-spin': isFetching }" />
         </button>
@@ -244,7 +248,7 @@ function paletteKeys(event: KeyboardEvent) {
       <section v-if="error" class="appState errorState">
         <AlertCircle />
         <h2>工作台加载失败</h2>
-        <p>请检查本地服务是否正在运行，然后重试。</p>
+        <p>请检查网络连接和服务状态，然后重试。</p>
         <button class="uiBtn primary" @click="refetch()">
           <RefreshCw />重新加载
         </button>

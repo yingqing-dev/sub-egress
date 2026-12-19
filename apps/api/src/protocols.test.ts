@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { parse } from "yaml";
-import { parseSource } from "@egress/parsers";
+import { country, parseSource } from "@egress/parsers";
 import { build } from "@egress/builders";
 import { subscriptionOptions } from "@egress/core";
 import { token } from "@egress/database";
@@ -25,6 +25,19 @@ const base = {
   password: token(),
   cipher: "aes-128-gcm",
 };
+it.each([
+  ["[SD] 🇺🇸 Australia-01", "AU"],
+  ["[SD] 🇺🇸 Russia-01", "RU"],
+  ["🇯🇵 美国-01", "US"],
+  ["🇺🇸 U.S. 01", "US"],
+  ["US-01", "US"],
+  ["🇺🇸 unknown-01", "US"],
+  ["unknown-01", "OTHER"],
+  ["🇺🇸 Singapore-01", "SG"],
+  ["JP Australia-01", "AU"],
+])("节点地区按地名、缩写、国旗依次判断：%s", (name, expected) => {
+  expect(country(name)).toBe(expected);
+});
 it("旧订阅的空节点兜底和 Sing-box 端口保持不变", () => {
   for (const target of ["clash", "stash"]) {
     const config = parse(render([], target));

@@ -1,8 +1,7 @@
 # 开发与验证
 
-- 后端为 Python/FastAPI，前端为静态 HTML 和 Vue 组件；优先沿用现有结构，避免无关重构。
-- Python 版本要求和直接依赖以 `pyproject.toml` 为准；使用 uv 和 `uv.lock` 在独立环境中安装依赖。`backend/requirements.txt` 为从锁文件导出的兼容清单，更新依赖时同步重新导出。
-- 根据改动执行适用的 `PYTHONPATH=backend python -m pytest backend/tests -q`、`ruff check backend/app` 和语法检查；缺失依赖或历史失败时如实报告，不为绿灯掩盖问题。
-- 涉及 API、认证、数据库、订阅生成或兼容性时，用覆盖实际行为的测试验证；不要添加仅复述实现的测试。
-- 图像优先选择适合用途且兼容目标客户端的格式；大图可评估 JPEG XL 与回退格式的实际效果。保留 SVG 原始图标和 Apple touch icon 所需的 PNG，不因格式较新而强制替换。
-- 不把本机绝对路径、账户信息和私有部署细节当作开源项目的通用要求。
+- 使用 Node.js 24 和根 `package.json` 固定的 pnpm。执行 `pnpm install --frozen-lockfile`，依赖变更同步更新 `pnpm-lock.yaml`，依赖声明放在实际使用它的包。
+- `pnpm check` 检查 TypeScript 与 Vue，`pnpm build` 包含类型检查和静态资源构建。`pnpm dev` 启动回环开发入口，不用于生产。
+- `pnpm test` 运行 Vitest。准备 PostgreSQL 18 开发库，连接要求见 README，测试使用随机 `check_` Schema 并在结束后清理。不得使用生产库代替测试库。
+- 涉及认证、迁移、订阅和用户隔离的改动要验证实际行为。前端验证资源路径与响应；保留可用的站点图标和 Apple 触屏图标。
+- 不把本机路径、个人部署参数、真实令牌和账号数据写入示例、测试、提交或日志。

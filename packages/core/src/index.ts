@@ -1,11 +1,3 @@
-import type { Rule } from "@egress/contracts";
-export function resolveDomain(input: string, rules: Rule[]) {
-  const domain = input.trim().toLowerCase().replace(/\.$/, "");
-  return (
-    rules.find((r) => domain === r.domain || domain.endsWith("." + r.domain))
-      ?.target ?? "Proxy"
-  );
-}
 export function subscriptionOptions(
   query: Record<string, string>,
   agent: string,
