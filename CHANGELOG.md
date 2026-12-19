@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1] - 2026-12-19
+### Changed
+- Make `include_tailscale` strictly opt-in (`false` by default) across **all** clients (`clash`, `flclash`, `stash`, OpenClash, WSL Mihomo) so no device or low-memory router accidentally spins up an embedded Tailscale node. Only explicit `?include_tailscale=true` emits `proxies[].type: tailscale` and preserves dependent `dialer-proxy` hops.
+
+### Added
+- Add a minimal "包含内嵌 Tailscale 节点" toggle (default off) and optional `ts_hostname` input with real-time DNS label validation in `OutboundFeed`, synchronized across preview URL, clipboard copy, deep-link scheme, and QR code (disabling copy/QR when invalid).
+
 ## [0.13.0] - 2026-12-19
 ### Added
 - Support `?client=stash|flclash|clash`, `?include_tailscale=true|false`, and `?ts_hostname=<label>` on `/c/{token}` so FlClash/desktop clients omit embedded `proxies[].type: tailscale` nodes (stripping dependent `dialer-proxy` hops) while iOS Stash and generic Mihomo clients (such as HarmonyOS ClashBox) keep them with per-device hostnames (Stash defaults empty or legacy `flclash-client` hostnames to `stash-ios`).
