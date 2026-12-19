@@ -1,5 +1,6 @@
 import base64
 import logging
+import re
 import time
 import urllib.parse
 from typing import Annotated, Any
@@ -88,6 +89,9 @@ def _collect_effective_routing_parts(user: User, settings: dict[str, str]) -> di
     }
 
 
+_TS_HOSTNAME_RE = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
+
+
 @router.head("/c/{token}", include_in_schema=False)
 @router.get("/c/{token}", summary="基于专属安全令牌的统一订阅调度端点")
 async def export_subscription(
@@ -98,6 +102,8 @@ async def export_subscription(
     type: Annotated[str | None, Query(description="别名目标内核: clash, stash, sing-box, base64")] = None,
     name: Annotated[str | None, Query(description="自定义订阅卡片名称 (显示在客户端)")] = None,
     title: Annotated[str | None, Query(description="自定义订阅卡片名称 (别名)")] = None,
+    client: Annotated[str | None, Query(description="可选客户端变体: stash, flclash, clash")] = None,
+    ts_hostname: Annotated[str | None, Query(description="覆盖内嵌 Tailscale 节点 hostname")] = None,
 ):
     settings = await get_system_settings(db)
     req_token = token.strip()
@@ -184,7 +190,19 @@ async def export_subscription(
             t_port = 7898
 
         user_agent = (request.headers.get("user-agent") or "").lower()
-        clash_client = "stash" if (final_target == "stash" or "stash" in user_agent) else "clash"
+        explicit_client = (client or "").strip().lower()
+        if explicit_client in ("stash", "flclash", "clash"):
+            clash_client = explicit_client
+        elif final_target == "stash" or "stash" in user_agent:
+            clash_client = "stash"
+        elif "flclash" in user_agent:
+            clash_client = "flclash"
+        else:
+            clash_client = "clash"
+
+        cleaned_ts_hostname = (ts_hostname or "").strip() or None
+        if cleaned_ts_hostname and not _TS_HOSTNAME_RE.match(cleaned_ts_hostname):
+            raise HTTPException(status_code=400, detail="Invalid ts_hostname")
 
         content = build_clash_config(
             nodes_list,
@@ -197,6 +215,7 @@ async def export_subscription(
             custom_route_groups=matched_user.custom_route_groups,
             region_selector_countries=settings.get("region_selector_countries", "JP"),
             client=clash_client,
+            ts_hostname=cleaned_ts_hostname,
         )
         media_type = "text/yaml; charset=utf-8"
     elif final_target == "sing-box":
