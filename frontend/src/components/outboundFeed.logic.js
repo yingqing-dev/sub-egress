@@ -23,7 +23,7 @@ export default {
     const tsHostname = ref('');
 
     const tsHostnameValid = computed(() => {
-      if (props.selectedTarget !== 'clash' || !includeTailscale.value) return true;
+      if (!['clash', 'flclash', 'stash'].includes(props.selectedTarget) || !includeTailscale.value) return true;
       return isValidTsHostname(tsHostname.value);
     });
 

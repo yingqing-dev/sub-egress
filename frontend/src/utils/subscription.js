@@ -1,25 +1,61 @@
 const TARGET_QR_META = {
   clash: {
     target: 'clash',
-    label: 'Clash / Mihomo',
-    formatLabel: 'YAML (Mihomo)',
+    queryTarget: 'clash',
+    label: '通用 Clash',
+    formatLabel: 'YAML (Clash / Mihomo)',
     badgeClass:
       'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800',
     supportsScheme: true,
+    supportsTailscale: true,
     schemeLabel: 'clash:// 一键导入',
     importLabel: 'Clash 一键导入',
     importButtonClass:
       'bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60',
-    urlHint: '在 Clash / FlClash 客户端内使用扫一扫导入',
-    schemeHint: '手机系统相机扫码，可直接唤起 Clash / FlClash 导入'
+    urlHint: '在 OpenClash / ClashBox / Clash Verge 内扫码或导入',
+    schemeHint: '手机系统相机扫码，可尝试唤起 Clash 类客户端导入'
+  },
+  flclash: {
+    target: 'flclash',
+    queryTarget: 'clash',
+    label: 'FlClash',
+    formatLabel: 'YAML (FlClash)',
+    badgeClass:
+      'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800',
+    supportsScheme: true,
+    supportsTailscale: true,
+    schemeLabel: 'clash:// 一键导入',
+    importLabel: 'FlClash 一键导入',
+    importButtonClass:
+      'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60',
+    urlHint: '在 FlClash 客户端内使用扫一扫导入',
+    schemeHint: '手机系统相机扫码，可直接唤起 FlClash 导入'
+  },
+  stash: {
+    target: 'stash',
+    queryTarget: 'stash',
+    label: 'Stash',
+    formatLabel: 'YAML (Stash iOS)',
+    badgeClass:
+      'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/70 dark:text-cyan-300 dark:border-cyan-800',
+    supportsScheme: true,
+    supportsTailscale: true,
+    schemeLabel: 'clash:// 一键导入',
+    importLabel: 'Stash 一键导入',
+    importButtonClass:
+      'bg-cyan-50 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800 hover:bg-cyan-100 dark:hover:bg-cyan-900/60',
+    urlHint: '在 iOS Stash 客户端内扫一扫导入',
+    schemeHint: '手机系统相机扫码，可唤起 Stash 导入'
   },
   'sing-box': {
     target: 'sing-box',
+    queryTarget: 'sing-box',
     label: 'Sing-box',
     formatLabel: 'JSON (Sing-box)',
     badgeClass:
       'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800',
     supportsScheme: true,
+    supportsTailscale: false,
     schemeLabel: 'sing-box:// 一键导入',
     importLabel: 'Sing-box 一键导入',
     importButtonClass:
@@ -29,11 +65,13 @@ const TARGET_QR_META = {
   },
   base64: {
     target: 'base64',
+    queryTarget: 'base64',
     label: 'Base64 / URI',
     formatLabel: 'TXT (Base64)',
     badgeClass:
       'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-800',
     supportsScheme: false,
+    supportsTailscale: false,
     schemeLabel: '',
     importLabel: '',
     importButtonClass: '',
@@ -56,6 +94,8 @@ export function isValidTsHostname(value) {
 export function normalizeTarget(target) {
   if (target === 'sing-box') return 'sing-box';
   if (target === 'base64') return 'base64';
+  if (target === 'flclash') return 'flclash';
+  if (target === 'stash') return 'stash';
   return 'clash';
 }
 
@@ -74,16 +114,21 @@ export function buildSubscriptionUrl({
     return '';
   }
   const normalized = normalizeTarget(target);
+  const meta = TARGET_QR_META[normalized];
   const params = new URLSearchParams();
-  params.append('target', normalized);
+  params.append('target', meta.queryTarget);
   if (customName && customName.trim()) {
     params.append('name', customName.trim());
   }
-  if (normalized === 'clash' && includeTailscale) {
-    params.append('include_tailscale', 'true');
-    const cleanedHost = (tsHostname || '').trim();
-    if (cleanedHost && TS_HOSTNAME_RE.test(cleanedHost)) {
-      params.append('ts_hostname', cleanedHost);
+  if (meta.supportsTailscale) {
+    if (includeTailscale) {
+      params.append('include_tailscale', 'true');
+      const cleanedHost = (tsHostname || '').trim();
+      if (cleanedHost && TS_HOSTNAME_RE.test(cleanedHost)) {
+        params.append('ts_hostname', cleanedHost);
+      }
+    } else if (normalized === 'flclash') {
+      params.append('include_tailscale', 'false');
     }
   }
   const queryStr = params.toString();
@@ -108,11 +153,11 @@ export function buildClientSchemeUrl({
   const normalized = normalizeTarget(target);
   const profileName = (customName && customName.trim()) || defaultTitle || 'sub-egress';
 
-  if (normalized === 'clash') {
+  if (normalized === 'clash' || normalized === 'flclash' || normalized === 'stash') {
     const subUrl = buildSubscriptionUrl({
       origin,
       token,
-      target: 'clash',
+      target: normalized,
       customName,
       includeTailscale,
       tsHostname
