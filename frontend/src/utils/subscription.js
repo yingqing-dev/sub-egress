@@ -21,11 +21,11 @@ const TARGET_QR_META = {
     queryTarget: 'clash',
     label: 'FlClash',
     formatLabel: 'YAML (FlClash)',
-    description: '适用于 Mac / Windows / Linux / Android，默认不带订阅内嵌 Tailscale。',
+    description: '适用于 Mac / Windows / Linux / Android；新版 FlClash 不支持订阅内嵌 Tailscale，请在 App 设置里开启自带 Tailscale（电脑端用官方版即可）。',
     badgeClass:
       'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800',
     supportsScheme: true,
-    supportsTailscale: true,
+    supportsTailscale: false,
     schemeLabel: 'clash:// 一键导入',
     importLabel: 'FlClash 一键导入',
     importButtonClass:
@@ -124,16 +124,14 @@ export function buildSubscriptionUrl({
   if (customName && customName.trim()) {
     params.append('name', customName.trim());
   }
-  if (meta.supportsTailscale) {
-    if (includeTailscale) {
-      params.append('include_tailscale', 'true');
-      const cleanedHost = (tsHostname || '').trim();
-      if (cleanedHost && TS_HOSTNAME_RE.test(cleanedHost)) {
-        params.append('ts_hostname', cleanedHost);
-      }
-    } else if (normalized === 'flclash') {
-      params.append('include_tailscale', 'false');
+  if (meta.supportsTailscale && includeTailscale) {
+    params.append('include_tailscale', 'true');
+    const cleanedHost = (tsHostname || '').trim();
+    if (cleanedHost && TS_HOSTNAME_RE.test(cleanedHost)) {
+      params.append('ts_hostname', cleanedHost);
     }
+  } else if (normalized === 'flclash') {
+    params.append('include_tailscale', 'false');
   }
   const queryStr = params.toString();
   return `${origin}/c/${token}?${queryStr}`;

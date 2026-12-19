@@ -189,6 +189,20 @@ test('tailscale opt-in params and hostname validation stay synced across URL and
   const flclashUrl = buildSubscriptionUrl({ origin: ORIGIN, token: TOKEN, target: 'flclash' });
   assert.equal(flclashUrl, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=false`);
 
+  const flclashForcedOff = resolveQrPayload({
+    target: 'flclash',
+    qrMode: 'url',
+    origin: ORIGIN,
+    token: TOKEN,
+    defaultTitle: 'sub-egress',
+    includeTailscale: true,
+    tsHostname: 'android-phone'
+  });
+  assert.equal(flclashForcedOff.meta.supportsTailscale, false);
+  assert.equal(flclashForcedOff.url, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=false`);
+  assert.equal(flclashForcedOff.text, flclashForcedOff.url);
+  assert.ok(flclashForcedOff.meta.description.includes('新版 FlClash 不支持订阅内嵌 Tailscale'));
+
   const stashDefault = buildSubscriptionUrl({ origin: ORIGIN, token: TOKEN, target: 'stash' });
   assert.equal(stashDefault, `${ORIGIN}/c/${TOKEN}?target=stash`);
 

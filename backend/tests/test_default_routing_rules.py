@@ -163,6 +163,11 @@ proxies:
     assert manual_group["proxies"] == ["[MC] 🌐 公司 WiFi", "DIRECT"]
     for g in config["proxy-groups"]:
         assert "[MC] 🌐 Tailnet 通道" not in g.get("proxies", [])
+    assert "IP-CIDR,100.64.0.0/10,[MC] 🌐 Tailnet 通道,no-resolve" in config["rules"]
+    assert "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve" not in config["rules"]
+
+    config_no_ts = yaml.safe_load(build_clash_config(nodes, include_tailscale=False))
+    assert "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve" in config_no_ts["rules"]
 
 
 def test_manual_route_group_is_manual_only_and_region_selector_dedupes_dynamic():
