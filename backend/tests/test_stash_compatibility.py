@@ -262,3 +262,64 @@ async def test_export_subscription_target_stash_and_ua_autodetect():
         assert "flow" not in cfg_clash["proxies"][0]
 
     await engine.dispose()
+
+
+def test_tailscale_client_variants_and_hostname_override():
+    nodes = _sample_dirty_nodes()
+    for node in nodes:
+        if node["config_json"].get("type") == "tailscale":
+            node["config_json"]["hostname"] = "flclash-client"
+
+    flclash_cfg = yaml.safe_load(build_clash_config(nodes, client="flclash"))
+    _assert_group_integrity(flclash_cfg)
+    assert not [p for p in flclash_cfg["proxies"] if p["type"] == "tailscale"]
+    flclash_by_name = {p["name"]: p for p in flclash_cfg["proxies"]}
+    assert "[MC] 🌐 公司 WiFi" in flclash_by_name
+    assert "dialer-proxy" not in flclash_by_name["[MC] 🌐 公司 WiFi"]
+    assert "GLOBAL" in {g["name"] for g in flclash_cfg["proxy-groups"]}
+    assert "listeners" in flclash_cfg
+
+    stash_default = yaml.safe_load(build_clash_config(nodes, client="stash"))
+    stash_ts = next(p for p in stash_default["proxies"] if p["type"] == "tailscale")
+    assert stash_ts["hostname"] == "stash-ios"
+    assert "state-dir" not in stash_ts
+    stash_corp = next(p for p in stash_default["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
+    assert stash_corp["dialer-proxy"] == "[MC] 🌐 Tailnet 通道"
+
+    stash_custom = yaml.safe_load(
+        build_clash_config(nodes, client="stash", ts_hostname="iphone-12-mini")
+    )
+    stash_custom_ts = next(p for p in stash_custom["proxies"] if p["type"] == "tailscale")
+    assert stash_custom_ts["hostname"] == "iphone-12-mini"
+
+
+@pytest.mark.asyncio
+async def test_export_subscription_rejects_invalid_ts_hostname():
+    from app.models import Base, User
+    from fastapi import HTTPException
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from sqlalchemy.orm import sessionmaker
+    from starlette.requests import Request
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with factory() as db:
+        user = User(username="u2", password_hash="x", role="user", is_active=True, sub_hash_token="tok-ts-invalid")
+        db.add(user)
+        await db.commit()
+        req = Request({"type": "http", "method": "GET", "path": "/c/tok-ts-invalid", "headers": [], "scheme": "https", "server": ("sub.example.test", 443)})
+        with pytest.raises(HTTPException) as exc:
+            await export_subscription(
+                request=req,
+                db=db,
+                token=user.sub_hash_token,
+                target="stash",
+                ts_hostname="bad hostname!",
+            )
+        assert exc.value.status_code == 400
+
+    await engine.dispose()
+
