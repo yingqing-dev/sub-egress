@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] - 2026-12-19
+### Changed
+- Simplify the `OutboundFeed` target selector from kernel names to 4 uniform client app tabs (`通用 Clash` | `FlClash` | `Stash` | `Sing-box`), moving `Base64 / URI` to a subtle secondary toggle link while keeping `?target=base64` fully compatible.
+- Emit explicit `?target=clash&include_tailscale=false` for `FlClash` when the Tailscale opt-in toggle is off, and show the Tailscale toggle consistently across `通用 Clash`, `FlClash`, and `Stash`.
+
 ## [0.13.1] - 2026-12-19
 ### Changed
 - Make `include_tailscale` strictly opt-in (`false` by default) across **all** clients (`clash`, `flclash`, `stash`, OpenClash, WSL Mihomo) so no device or low-memory router accidentally spins up an embedded Tailscale node. Only explicit `?include_tailscale=true` emits `proxies[].type: tailscale` and preserves dependent `dialer-proxy` hops.
