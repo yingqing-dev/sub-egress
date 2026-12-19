@@ -37,6 +37,18 @@ async def create_test_env():
                 created_by_user_id=2,
                 enabled=True,
             ))
+            # Admin's own private local YAML source
+            session.add(Source(
+                id=30,
+                name="Admin Own Local",
+                url="local://admin-own",
+                source_type="local_yaml",
+                raw_content="proxies: []",
+                is_shared=False,
+                owner_user_id=1,
+                created_by_user_id=1,
+                enabled=True,
+            ))
             await session.commit()
         yield session_factory
     finally:
@@ -71,6 +83,14 @@ async def test_admin_never_sees_raw_private_source_url_but_manages_shared():
             # Admin manages shared sources -> real URL available for editing
             assert rows[10]["url"] == "https://shared-provider.example/sub?token=SHARED_SECRET"
 
-            # Private tenant source must stay private even to admin -> no token
+            # Private tenant source must stay private even to admin -> no token, not editable
             assert "ALICE_SECRET" not in rows[20]["url"]
             assert rows[20]["url"].endswith("/***")
+            assert rows[20]["can_edit"] is False
+            assert rows[20]["raw_content"] is None
+
+            # Admin's own private source -> editable with full URL and raw_content
+            assert rows[30]["can_edit"] is True
+            assert rows[30]["is_shared"] is False
+            assert rows[30]["url"] == "local://admin-own"
+            assert rows[30]["raw_content"] == "proxies: []"

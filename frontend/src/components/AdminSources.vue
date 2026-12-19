@@ -135,9 +135,9 @@
                 <span>刷新</span>
               </button>
 
-              <!-- 仅平台公共共享源允许管理员编辑；租户私有源为用户隐私，严禁管理员编辑或转为公有 -->
-              <button v-if="src.is_shared" 
-                      @click="openEditModal(src)" 
+              <!-- 平台公共共享源与管理员本人私有源允许编辑；其他租户私有源严禁管理员编辑或转为公有 -->
+              <button v-if="src.can_edit || src.is_shared"
+                      @click="openEditModal(src)"
                       class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-all flex items-center gap-1 cursor-pointer">
                 <i class="fa-solid fa-pen-to-square"></i>
                 <span>编辑</span>
@@ -254,7 +254,7 @@
               </select>
             </div>
 
-            <div>
+            <div v-if="form.is_shared">
               <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">可见范围</label>
               <select v-model="form.share_scope"
                       class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500">
@@ -264,7 +264,7 @@
             </div>
           </div>
 
-          <div v-if="form.share_scope === 'selected'" class="p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/50 space-y-2">
+          <div v-if="form.is_shared && form.share_scope === 'selected'" class="p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/50 space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-bold text-indigo-900 dark:text-indigo-200">勾选允许访问此源的用户</span>
               <span class="text-[11px] text-indigo-600 dark:text-indigo-400">已选 {{ form.granted_user_ids.length }} 人</span>
@@ -287,10 +287,14 @@
                       class="w-full px-3 py-2 font-mono rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
           </div>
 
-          <!-- 平台共享属性说明 (不再提供转公/转私选择，严格遵循共享专区职责) -->
-          <div class="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-800/40 text-[11px] text-purple-800 dark:text-purple-300 flex items-start gap-2">
+          <!-- 属性说明 -->
+          <div v-if="form.is_shared" class="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-800/40 text-[11px] text-purple-800 dark:text-purple-300 flex items-start gap-2">
             <i class="fa-solid fa-globe text-purple-600 dark:text-purple-400 mt-0.5 shrink-0"></i>
             <span>标为<strong>精选高级</strong>的源绝不会混入普通主/副出站；设为<strong>仅指定白名单</strong>后，未勾选的用户在列表、节点池与订阅中完全不可见。</span>
+          </div>
+          <div v-else class="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-2">
+            <i class="fa-solid fa-lock text-slate-500 mt-0.5 shrink-0"></i>
+            <span>个人私有数据源：仅你本人可见，保存后保持私有属性，不会转为平台共享源。</span>
           </div>
         </div>
 

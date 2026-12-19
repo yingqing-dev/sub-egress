@@ -60,17 +60,19 @@ async def admin_list_sources(
         extra = extract_subscription_extra_info(s.raw_content or "")
         grants = grant_map.get(s.id, [])
         is_local = s.source_type == "local_yaml" or (s.url or "").startswith("local://")
+        is_own_private = (not s.is_shared) and (s.owner_user_id == admin.id)
+        can_edit_row = bool(s.is_shared or is_own_private)
         return {
             "id": s.id,
             "name": s.name,
-            # 私有源 URL 可能内嵌上游机场令牌，管理员无权编辑私有源，仅回传脱敏地址
-            "url": s.url if s.is_shared else _mask_source_url(s.url),
+            # 他人私有源 URL 可能内嵌上游机场令牌，仅回传脱敏地址；共享源或管理员本人私有源回传完整内容以便编辑
+            "url": s.url if can_edit_row else _mask_source_url(s.url),
             "source_type": s.source_type,
             "tier": s.tier,
             "share_scope": s.share_scope,
             "granted_user_ids": [uid for uid, _ in grants],
             "granted_usernames": [g_uname for _, g_uname in grants],
-            "raw_content": s.raw_content if (s.is_shared and is_local) else None,
+            "raw_content": s.raw_content if (can_edit_row and is_local) else None,
             "enabled": s.enabled,
             "status": s.status,
             "error_message": s.error_message,
@@ -82,7 +84,7 @@ async def admin_list_sources(
             "created_by_user_id": s.created_by_user_id,
             "creator_username": creator_name,
             "owner_username": (uname or ("系统平台共享" if s.is_shared else "未知用户")) if scope == "all" else "平台共享",
-            "can_edit": bool(s.is_shared),
+            "can_edit": can_edit_row,
             "can_manage": bool(s.is_shared),
             "expire_at": s.expire_at.isoformat() if s.expire_at else None,
             "last_sync_at": s.last_sync_at.isoformat() if s.last_sync_at else None,
