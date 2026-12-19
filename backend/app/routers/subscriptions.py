@@ -103,6 +103,7 @@ async def export_subscription(
     name: Annotated[str | None, Query(description="自定义订阅卡片名称 (显示在客户端)")] = None,
     title: Annotated[str | None, Query(description="自定义订阅卡片名称 (别名)")] = None,
     client: Annotated[str | None, Query(description="可选客户端变体: stash, flclash, clash")] = None,
+    include_tailscale: Annotated[bool | None, Query(description="是否下发内嵌 type: tailscale 节点（覆盖客户端默认行为）")] = None,
     ts_hostname: Annotated[str | None, Query(description="覆盖内嵌 Tailscale 节点 hostname")] = None,
 ):
     settings = await get_system_settings(db)
@@ -216,6 +217,7 @@ async def export_subscription(
             region_selector_countries=settings.get("region_selector_countries", "JP"),
             client=clash_client,
             ts_hostname=cleaned_ts_hostname,
+            include_tailscale=include_tailscale,
         )
         media_type = "text/yaml; charset=utf-8"
     elif final_target == "sing-box":
