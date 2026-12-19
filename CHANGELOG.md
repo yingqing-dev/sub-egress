@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.7] - 2026-12-19
+### Added
+- Support `__TAILSCALE_PROXY__` as a `default_target` for visible route group cards (e.g. `0️⃣ 私人内网`): offers `[<ts_node>, DIRECT]` when `include_tailscale=true` and `[DIRECT]` when `false`, and hoists its rules above `fake_ip_bypass_domains`.
+- Align `evaluate_domain_route` precedence and source labels with the generated Clash rules.
+### Changed
+- Relabel `fake_ip_bypass_domains` in `SettingsModal` to **默认直连域名（绕开 Fake-IP）** with an explicit note that it emits top-level `DOMAIN-SUFFIX,<domain>,DIRECT` rules, and add the Tailnet option to route group cards and the `__TAILSCALE_PROXY__` hint to `custom_rules`.
+
 ## [0.13.6] - 2026-12-19
 ### Added
 - Support `__TAILSCALE_PROXY__` placeholder in `custom_rules`: rules containing it are hoisted before `fake_ip_bypass_domains` (`DOMAIN-SUFFIX,<root>,DIRECT`), expanding to the emitted `type: tailscale` proxy node when `include_tailscale=true` and `DIRECT` when `include_tailscale=false`.
