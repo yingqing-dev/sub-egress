@@ -292,6 +292,20 @@ def test_tailscale_client_variants_and_hostname_override():
     stash_custom_ts = next(p for p in stash_custom["proxies"] if p["type"] == "tailscale")
     assert stash_custom_ts["hostname"] == "iphone-12-mini"
 
+    # Generic Mihomo (e.g. HarmonyOS ClashBox) with explicit include_tailscale + hostname
+    clashbox_cfg = yaml.safe_load(
+        build_clash_config(nodes, client="clash", include_tailscale=True, ts_hostname="clashbox-harmony")
+    )
+    clashbox_ts = next(p for p in clashbox_cfg["proxies"] if p["type"] == "tailscale")
+    assert clashbox_ts["hostname"] == "clashbox-harmony"
+    assert clashbox_ts["state-dir"] == "ts-state"
+
+    # Explicit include_tailscale=False overrides generic client default
+    desktop_cfg = yaml.safe_load(build_clash_config(nodes, client="clash", include_tailscale=False))
+    assert not [p for p in desktop_cfg["proxies"] if p["type"] == "tailscale"]
+    desktop_corp = next(p for p in desktop_cfg["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
+    assert "dialer-proxy" not in desktop_corp
+
 
 @pytest.mark.asyncio
 async def test_export_subscription_rejects_invalid_ts_hostname():

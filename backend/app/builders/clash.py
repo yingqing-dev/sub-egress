@@ -86,6 +86,7 @@ def build_clash_config(
     region_selector_countries: str | list[str] | set[str] | None = DEFAULT_REGION_SELECTOR_COUNTRIES,
     client: str = "clash",
     ts_hostname: str | None = None,
+    include_tailscale: bool | None = None,
 ) -> str:
     """
     Builds a clean, production-grade Mihomo / ClashMeta (or Stash) YAML configuration with:
@@ -96,7 +97,7 @@ def build_clash_config(
     """
     normalized_client = (client or "clash").strip().lower()
     for_stash = normalized_client == "stash"
-    for_flclash = normalized_client == "flclash"
+    emit_tailscale = (normalized_client != "flclash") if include_tailscale is None else bool(include_tailscale)
     ts_host_override = (ts_hostname or "").strip() or None
     main_group_name = f"[{mixed_port}] 主出站"
     terminal_group_name = f"[{terminal_port}] 副出站"
@@ -142,7 +143,7 @@ def build_clash_config(
             src_key = str(item.get("source_name") or "")
             scoped_name_map[(src_key, orig)] = disp
             global_name_map.setdefault(orig, disp)
-        if for_flclash and str(cfg.get("type") or "").strip().lower() == "tailscale":
+        if not emit_tailscale and str(cfg.get("type") or "").strip().lower() == "tailscale":
             dropped_ts_names.add(disp)
 
     for item in raw_nodes:
@@ -162,7 +163,7 @@ def build_clash_config(
         node_cfg.pop("manual_only", None)
         node_cfg.pop("dialer_only", None)
         is_ts = str(node_cfg.get("type") or "").strip().lower() == "tailscale"
-        if for_flclash and is_ts:
+        if not emit_tailscale and is_ts:
             continue
         if is_ts:
             if ts_host_override:
