@@ -1,16 +1,16 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [options]
 exclude-newer = "2026-08-09T16:00:00Z"
 
 [options.exclude-newer-package]
-certifi = "2026-11-09T16:00:00Z"
-opentelemetry-api = "2026-11-09T16:00:00Z"
 authlib = "2026-12-14T16:00:00Z"
+certifi = "2026-11-09T16:00:00Z"
 fastapi = "2026-11-09T16:00:00Z"
 joserfc = "2026-12-14T16:00:00Z"
+opentelemetry-api = "2026-11-09T16:00:00Z"
 ruff = "2026-11-09T16:00:00Z"
 
 [[package]]
@@ -652,7 +652,7 @@ wheels = [
 
 [[package]]
 name = "sub-egress"
-version = "0.12.3"
+version = "0.13.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

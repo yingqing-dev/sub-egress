@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-19
+### Added
+- Support `?client=stash|flclash|clash`, `?include_tailscale=true|false`, and `?ts_hostname=<label>` on `/c/{token}` so FlClash/desktop clients omit embedded `proxies[].type: tailscale` nodes (stripping dependent `dialer-proxy` hops) while iOS Stash and generic Mihomo clients (such as HarmonyOS ClashBox) keep them with per-device hostnames (Stash defaults empty or legacy `flclash-client` hostnames to `stash-ios`).
+- Add repository guardrails (`tests/lint/` length ratchets, layering checks, repo hygiene checks), `comment_density.py` hook, `.pre-commit-config.yaml`, and frontend unit tests in CI.
+
+### Changed
+- Decompose `backend/app/api.py` into `api_deps.py` and `backend/app/routers/`, split `backend/app/builder.py` into `backend/app/builders/`, extract `backend/app/ping_worker.py` from `syncer.py`, and extract `*.logic.js` modules from large Vue components so every source file under `backend/app/` and `frontend/src/` is ≤ 500 lines.
+
 ## [0.12.3] - 2026-12-17
 ### Removed
 - Retire the legacy forward-auth login, callback and header-based binding endpoints. Use explicit OIDC or GitHub linking instead.
