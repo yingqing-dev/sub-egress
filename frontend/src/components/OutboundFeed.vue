@@ -17,36 +17,37 @@
           <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
             目标客户端
           </label>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-700/70">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-700/70">
             <button @click="setTarget('clash')"
                     :class="selectedTarget === 'clash' ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-                    class="py-2 px-1.5 text-xs rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap">
+                    class="py-2 px-2 text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-bolt"></i> 通用 Clash
             </button>
             <button @click="setTarget('flclash')"
                     :class="selectedTarget === 'flclash' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-                    class="py-2 px-1.5 text-xs rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap">
+                    class="py-2 px-2 text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-paper-plane"></i> FlClash
             </button>
             <button @click="setTarget('stash')"
                     :class="selectedTarget === 'stash' ? 'bg-white dark:bg-slate-800 text-cyan-600 dark:text-cyan-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-                    class="py-2 px-1.5 text-xs rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap">
+                    class="py-2 px-2 text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-mobile-screen-button"></i> Stash
             </button>
             <button @click="setTarget('sing-box')"
                     :class="selectedTarget === 'sing-box' ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-                    class="py-2 px-1.5 text-xs rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap">
+                    class="py-2 px-2 text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-cube"></i> Sing-box
             </button>
-            <button @click="setTarget('base64')"
-                    :class="selectedTarget === 'base64' ? 'bg-white dark:bg-slate-800 text-purple-600 dark:text-purple-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-                    class="col-span-2 sm:col-span-1 py-2 px-1.5 text-xs rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap">
-              <i class="fa-solid fa-list-ul"></i> Base64 / URI
+          </div>
+          <div class="flex items-center justify-between gap-2 flex-wrap mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+            <span>通用 Clash（OpenClash / ClashBox / Clash Verge）· FlClash（Mac / Win / Linux / Android）· Stash（iOS）</span>
+            <button type="button"
+                    @click="setTarget(selectedTarget === 'base64' ? 'clash' : 'base64')"
+                    :class="selectedTarget === 'base64' ? 'text-purple-600 dark:text-purple-400 font-semibold underline' : 'text-slate-400 hover:text-purple-500 dark:hover:text-purple-400'"
+                    class="transition cursor-pointer whitespace-nowrap">
+              {{ selectedTarget === 'base64' ? '已选 Base64 / URI（返回）' : 'Base64 / URI' }}
             </button>
           </div>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-            通用 Clash（OpenClash / ClashBox / Clash Verge）· FlClash（Mac / Win / Linux / Android）· Stash（iOS）
-          </p>
         </div>
 
         <!-- 自定义订阅卡片名称 (Profile Name) -->
