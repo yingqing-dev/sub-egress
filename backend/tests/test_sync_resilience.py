@@ -158,7 +158,8 @@ async def test_metadata_only_source_updates_skip_remote_sync(monkeypatch):
         synced_ids.append(source_id)
         return True
 
-    monkeypatch.setattr("app.api.sync_single_source", fake_sync)
+    monkeypatch.setattr("app.routers.sources.sync_single_source", fake_sync)
+    monkeypatch.setattr("app.routers.admin_sources.sync_single_source", fake_sync)
 
     async with factory() as db:
         admin = User(id=1, username="admin", role="admin", sub_hash_token="adm-tok", is_active=True)

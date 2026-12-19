@@ -260,8 +260,9 @@ async def test_shared_source_whitelist_acl_and_admin_tier_updates(monkeypatch):
     async def fake_ping(host, port, ntype, timeout=2.5, **kwargs):
         return {"latency": 12.3, "status": "ok", "error": None}
 
-    monkeypatch.setattr("app.api.sync_single_source", noop_sync)
-    monkeypatch.setattr("app.api.ping_single_node", fake_ping)
+    monkeypatch.setattr("app.routers.sources.sync_single_source", noop_sync)
+    monkeypatch.setattr("app.routers.admin_sources.sync_single_source", noop_sync)
+    monkeypatch.setattr("app.routers.nodes.ping_single_node", fake_ping)
 
     async with factory() as db:
         admin = User(id=1, username="admin", role="admin", sub_hash_token="admin-tok", is_active=True)

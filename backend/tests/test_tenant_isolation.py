@@ -111,7 +111,8 @@ async def test_nodes_list_tenant_isolation():
 @pytest.mark.asyncio
 async def test_cross_tenant_source_mutation_forbidden(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        monkeypatch.setattr("app.api.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.sources.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.admin_sources.sync_single_source", _mock_sync)
 
         with pytest.raises(HTTPException) as exc_info:
             await update_source(source_id=30, payload=SourceUpdate(name="Hacked Name"), user=alice, db=db)
@@ -139,7 +140,8 @@ async def test_cross_tenant_source_mutation_forbidden(monkeypatch):
 @pytest.mark.asyncio
 async def test_user_source_creation_always_private(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        monkeypatch.setattr("app.api.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.sources.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.admin_sources.sync_single_source", _mock_sync)
 
         res = await create_source(
             payload=SourceCreate(name="Alice的新源", url="https://example.com/a.yaml", is_shared=True),
@@ -165,7 +167,8 @@ async def test_user_source_creation_always_private(monkeypatch):
 @pytest.mark.asyncio
 async def test_same_source_name_allowed_across_users(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        monkeypatch.setattr("app.api.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.sources.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.admin_sources.sync_single_source", _mock_sync)
 
         res1 = await create_source(
             payload=SourceCreate(name="主力机场", url="https://example.com/main.yaml"),
@@ -186,7 +189,8 @@ async def test_same_source_name_allowed_across_users(monkeypatch):
 @pytest.mark.asyncio
 async def test_admin_shared_sources_management(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        monkeypatch.setattr("app.api.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.sources.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.admin_sources.sync_single_source", _mock_sync)
 
         res = await admin_create_source(
             payload=SourceCreate(name="全新平台共享机场", url="https://example.com/global.yaml"),
@@ -245,7 +249,7 @@ async def test_node_ping_tenant_isolation(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
         async def mock_ping(h, p, t, **kwargs):
             return {"latency": 45.0, "status": "ok", "error": None}
-        monkeypatch.setattr("app.api.ping_single_node", mock_ping)
+        monkeypatch.setattr("app.routers.nodes.ping_single_node", mock_ping)
 
         r1 = await ping_node_endpoint(node_id=101, user=alice, db=db)
         assert r1["node_id"] == 101
@@ -306,7 +310,16 @@ async def test_removed_global_token_cannot_authenticate_subscription():
 def test_feed_route_is_removed():
     from app.api import router
 
-    paths = {route.path for route in router.routes}
+    def _collect_paths(routes):
+        found = set()
+        for route in routes:
+            if hasattr(route, 'path'):
+                found.add(route.path)
+            elif hasattr(route, 'original_router'):
+                found.update(_collect_paths(route.original_router.routes))
+        return found
+
+    paths = _collect_paths(router.routes)
     assert '/feed' not in paths
     assert '/c/{token}' in paths
 
@@ -336,7 +349,8 @@ async def test_admin_settings_no_longer_exposes_write_api_token():
 @pytest.mark.asyncio
 async def test_new_source_records_platform_owner_and_creator(monkeypatch):
     async with create_test_env() as (db, admin, alice, bob):
-        monkeypatch.setattr('app.api.sync_single_source', _mock_sync)
+        monkeypatch.setattr("app.routers.sources.sync_single_source", _mock_sync)
+        monkeypatch.setattr("app.routers.admin_sources.sync_single_source", _mock_sync)
         result = await admin_create_source(SourceCreate(name='new shared', url='https://example.test'), admin=admin, db=db)
         source = await db.get(Source, result['id'])
         assert source.owner_user_id is None
