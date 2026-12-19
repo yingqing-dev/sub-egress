@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3] - 2026-12-19
+### Changed
+- Replace the static client hint line in `OutboundFeed` with a dynamic single-sentence description matching the active tab.
+- Remove the `Base64 / URI` UI entry from `OutboundFeed` while keeping backend `?target=base64` compatible.
+
 ## [0.13.2] - 2026-12-19
 ### Changed
 - Simplify the `OutboundFeed` target selector from kernel names to 4 uniform client app tabs (`通用 Clash` | `FlClash` | `Stash` | `Sing-box`), moving `Base64 / URI` to a subtle secondary toggle link while keeping `?target=base64` fully compatible.
