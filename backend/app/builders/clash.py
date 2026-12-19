@@ -388,11 +388,13 @@ def build_clash_config(
             .replace("__MAIN_PROXY__", main_group_name)
             .replace("__PREMIUM_PROXY__", PREMIUM_GROUP_NAME)
             .replace("__AI_PROXY__", PREMIUM_GROUP_NAME)
+            .replace("__TAILSCALE_PROXY__", emitted_ts_node or "DIRECT")
         )
 
-    # 动态组装 Rules
-    rules = []
-    # 1. Fake-IP 豁免直连域名规则 (优先级最高，置顶直连并绕过 fake-ip)
+    cleaned_custom_rules = [r.strip() for r in (custom_rules or []) if r.strip() and not r.strip().startswith("#")]
+    ts_priority_rules = [_expand_rule_targets(r) for r in cleaned_custom_rules if "__TAILSCALE_PROXY__" in r]
+    rules = list(ts_priority_rules)
+    # 1. Fake-IP 豁免直连域名规则 (绕过 fake-ip，位于 Tailscale 前置规则之后)
     if fake_ip_bypass_domains:
         for dom in fake_ip_bypass_domains:
             dom = dom.strip()
@@ -414,11 +416,9 @@ def build_clash_config(
                 rules.append(f"DOMAIN-SUFFIX,{dom},{PREMIUM_GROUP_NAME}")
 
     # 4. 用户级/管理员自定义分流规则注入
-    if custom_rules:
-        for r in custom_rules:
-            r = r.strip()
-            if r and not r.startswith("#"):
-                rules.append(_expand_rule_targets(r))
+    for r in cleaned_custom_rules:
+        if "__TAILSCALE_PROXY__" not in r:
+            rules.append(_expand_rule_targets(r))
 
     # 5. 用户级独立分流策略组卡片规则 (Gemini / Claude / OpenAI / AI 编程 / 自定义)
     for g in route_groups:
