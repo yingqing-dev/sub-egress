@@ -133,6 +133,7 @@ def build_clash_config(
     scoped_name_map: dict[tuple[str, str], str] = {}
     global_name_map: dict[str, str] = {}
     dropped_ts_names: set[str] = set()
+    emitted_ts_node: str | None = None
     for item in raw_nodes:
         disp = item.get("display_name") or item.get("name")
         if not disp:
@@ -166,6 +167,8 @@ def build_clash_config(
         if not emit_tailscale and is_ts:
             continue
         if is_ts:
+            if emitted_ts_node is None:
+                emitted_ts_node = display_name
             if ts_host_override:
                 node_cfg["hostname"] = ts_host_override
             elif for_stash and str(node_cfg.get("hostname") or "").strip() in ("", "flclash-client"):
@@ -430,7 +433,10 @@ def build_clash_config(
             rules.append(f"IP-CIDR,{cidr},{g_name},no-resolve")
 
     for r in DEFAULT_RULES:
-        rules.append(_expand_rule_targets(r))
+        expanded = _expand_rule_targets(r)
+        if emitted_ts_node and expanded == "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve":
+            expanded = f"IP-CIDR,100.64.0.0/10,{emitted_ts_node},no-resolve"
+        rules.append(expanded)
 
     # 若已有分流卡片承接全部手动节点，且没有任何规则直接引用 [手动] 专用节点，则省略该孤立收纳组。
     has_manual_route_card = any(g.get("default_target") == MANUAL_GROUP_NAME for g in route_groups)
