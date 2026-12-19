@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.4] - 2026-12-19
+### Fixed
+- Allow admins to edit their own private sources in `AdminSources` (returning `can_edit: true`, full `url`, and `raw_content` for `local_yaml` only when `owner_user_id == admin.id`, while keeping other tenants' private sources masked and read-only).
+- Route saves of an admin's own private source to `PUT /api/sources/{id}` and hide share-scope/whitelist controls so private ownership and `is_shared: false` are strictly preserved.
+
 ## [0.13.3] - 2026-12-19
 ### Changed
 - Replace the static client hint line in `OutboundFeed` with a dynamic single-sentence description matching the active tab.
