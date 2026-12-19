@@ -97,7 +97,7 @@ def build_clash_config(
     """
     normalized_client = (client or "clash").strip().lower()
     for_stash = normalized_client == "stash"
-    emit_tailscale = for_stash if include_tailscale is None else bool(include_tailscale)
+    emit_tailscale = bool(include_tailscale)
     ts_host_override = (ts_hostname or "").strip() or None
     main_group_name = f"[{mixed_port}] 主出站"
     terminal_group_name = f"[{terminal_port}] 副出站"

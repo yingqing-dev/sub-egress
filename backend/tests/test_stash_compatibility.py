@@ -114,7 +114,7 @@ def test_clash_and_stash_sanitize_dirty_proxy_fields():
     nodes = _sample_dirty_nodes()
 
     clash_cfg = yaml.safe_load(build_clash_config(nodes, client="clash", include_tailscale=True))
-    stash_cfg = yaml.safe_load(build_clash_config(nodes, client="stash"))
+    stash_cfg = yaml.safe_load(build_clash_config(nodes, client="stash", include_tailscale=True))
 
     _assert_group_integrity(clash_cfg)
     _assert_group_integrity(stash_cfg)
@@ -280,14 +280,19 @@ def test_tailscale_client_variants_and_hostname_override():
     assert "listeners" in flclash_cfg
 
     stash_default = yaml.safe_load(build_clash_config(nodes, client="stash"))
-    stash_ts = next(p for p in stash_default["proxies"] if p["type"] == "tailscale")
+    assert not [p for p in stash_default["proxies"] if p["type"] == "tailscale"]
+    stash_default_corp = next(p for p in stash_default["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
+    assert "dialer-proxy" not in stash_default_corp
+
+    stash_opt_in = yaml.safe_load(build_clash_config(nodes, client="stash", include_tailscale=True))
+    stash_ts = next(p for p in stash_opt_in["proxies"] if p["type"] == "tailscale")
     assert stash_ts["hostname"] == "stash-ios"
     assert "state-dir" not in stash_ts
-    stash_corp = next(p for p in stash_default["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
+    stash_corp = next(p for p in stash_opt_in["proxies"] if p["name"] == "[MC] 🌐 公司 WiFi")
     assert stash_corp["dialer-proxy"] == "[MC] 🌐 Tailnet 通道"
 
     stash_custom = yaml.safe_load(
-        build_clash_config(nodes, client="stash", ts_hostname="iphone-12-mini")
+        build_clash_config(nodes, client="stash", include_tailscale=True, ts_hostname="iphone-12-mini")
     )
     stash_custom_ts = next(p for p in stash_custom["proxies"] if p["type"] == "tailscale")
     assert stash_custom_ts["hostname"] == "iphone-12-mini"
