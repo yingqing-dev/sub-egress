@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import {
   buildClientSchemeUrl,
   buildSubscriptionUrl,
+  isValidTsHostname,
   resolveQrPayload
 } from '../src/utils/subscription.js';
 
@@ -148,4 +149,40 @@ test('qrcode.min.js renders distinct valid QR matrices across all target formats
   });
 
   assert.equal(new Set(matrices).size, payloads.length);
+});
+
+test('tailscale opt-in params and hostname validation stay synced across URL and QR scheme', () => {
+  assert.equal(isValidTsHostname(''), true);
+  assert.equal(isValidTsHostname('iphone-12-mini'), true);
+  assert.equal(isValidTsHostname('clashbox-harmony'), true);
+  assert.equal(isValidTsHostname('-bad'), false);
+  assert.equal(isValidTsHostname('bad-'), false);
+  assert.equal(isValidTsHostname('bad_name'), false);
+  assert.equal(isValidTsHostname('手机'), false);
+  assert.equal(isValidTsHostname('a b'), false);
+
+  const defaultUrl = buildSubscriptionUrl({ origin: ORIGIN, token: TOKEN, target: 'clash' });
+  assert.equal(defaultUrl, `${ORIGIN}/c/${TOKEN}?target=clash`);
+
+  const optedIn = resolveQrPayload({
+    target: 'clash',
+    qrMode: 'scheme',
+    origin: ORIGIN,
+    token: TOKEN,
+    defaultTitle: 'sub-egress',
+    includeTailscale: true,
+    tsHostname: 'iphone-12-mini'
+  });
+  assert.equal(optedIn.url, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=true&ts_hostname=iphone-12-mini`);
+  assert.ok(optedIn.schemeUrl.includes(encodeURIComponent(optedIn.url)));
+  assert.equal(optedIn.text, optedIn.schemeUrl);
+
+  const invalidIgnored = buildSubscriptionUrl({
+    origin: ORIGIN,
+    token: TOKEN,
+    target: 'clash',
+    includeTailscale: true,
+    tsHostname: 'bad name!'
+  });
+  assert.equal(invalidIgnored, `${ORIGIN}/c/${TOKEN}?target=clash&include_tailscale=true`);
 });
