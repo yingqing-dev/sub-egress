@@ -22,8 +22,8 @@ parsers/ -> 仅依赖标准库、第三方库与 parsers/ 内部模块
 
 ## 关键入口与不变量
 
-- **核心大文件棘轮**：`tests/lint/length_ratchets.txt` 锁定了存量超 500 行文件（`builder.py`、`syncer.py` 及部分 Vue 组件），只允许拆小、不允许继续膨胀；新文件默认不超过 500 行。
-- **路由分层**：`backend/app/routers/` 按域拆分（`auth`、`passkey`、`user`、`admin`、`admin_sources`、`sources`、`source_helpers`、`nodes`、`subscriptions`、`system`）；`api.py` 仅作路由汇总和兼容 re-export 门面。
+- **核心大文件棘轮**：`tests/lint/length_ratchets.txt` 锁定了存量超 500 行文件（仅剩部分 Vue 组件），只允许拆小、不允许继续膨胀；新文件默认不超过 500 行。
+- **后端模块拆分**：`backend/app/routers/` 按域拆分；`backend/app/builders/` 按职责拆分（`defaults`、`groups`、`clash`、`singbox`、`routing`），`builder.py` 仅作兼容 re-export 门面；节点测活与后台探测拆分到 `backend/app/ping_worker.py`。
 - **认证与 WebAuthn**：通行密钥（Passkey）依赖 RP ID，禁止为显示名称随意修改 RP ID；OIDC 配置与会话签发在 `oidc.py` / `security.py`。
 - **订阅导出**：节点解析在 `parsers/`（Clash YAML、Sing-box JSON、URI），规则与多核配置生成在 `builder.py`。
 - **版本一致性**：`pyproject.toml`、`README.md`、`CHANGELOG.md` 等由 `tests/test_version_consistency.py` 校验。
