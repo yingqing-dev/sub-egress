@@ -1,8 +1,7 @@
-ARG NODE_IMAGE=node:24-alpine
-FROM ${NODE_IMAGE}
+ARG BUN_IMAGE=oven/bun:1.5.0
+FROM ${BUN_IMAGE} AS workspace
 WORKDIR /app
-RUN npm install -g pnpm@9.15.5
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY package.json bun.lock tsconfig.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/builders/package.json packages/builders/
@@ -11,11 +10,19 @@ COPY packages/core/package.json packages/core/
 COPY packages/database/package.json packages/database/
 COPY packages/parsers/package.json packages/parsers/
 COPY packages/ui/package.json packages/ui/
-RUN pnpm install --frozen-lockfile
+
+FROM workspace AS build
+RUN bun install --frozen-lockfile
 COPY apps apps
 COPY packages packages
-RUN pnpm build
+RUN bun run build
+
+FROM workspace
 ENV NODE_ENV=production
-USER node
+RUN bun install --frozen-lockfile --production --filter @egress/api
+COPY apps/api/src apps/api/src
+COPY packages packages
+COPY --from=build /app/apps/web/dist apps/web/dist
+USER bun
 EXPOSE 8000
-CMD ["node", "--import", "tsx", "apps/api/src/production.ts"]
+CMD ["bun", "apps/api/src/production.ts"]

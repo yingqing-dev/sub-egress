@@ -1,6 +1,4 @@
 import { lookup } from "node:dns/promises";
-import { get } from "node:https";
-import { ProxyAgent, request as proxyRequest } from "undici";
 import { connect, isIP } from "node:net";
 import { connect as secureConnect } from "node:tls";
 import ip from "ipaddr.js";
@@ -36,55 +34,18 @@ export async function download(
     "User-Agent": "clash.meta/v1.19.29",
     "Accept-Encoding": "identity",
   };
-  return new Promise<{ text: string; usage: string }>((resolve, reject) => {
-    const request = get(
-      {
-        host,
-        port: url.port || 443,
-        path: url.pathname + url.search,
-        servername: isIP(url.hostname) ? "" : url.hostname,
-        agent: false,
-        headers,
-        signal: AbortSignal.timeout(12000),
-      },
-      (response) => {
-        if (
-          response.statusCode &&
-          [301, 302, 303, 307, 308].includes(response.statusCode) &&
-          response.headers.location
-        ) {
-          response.destroy();
-          resolve(
-            download(
-              new URL(response.headers.location, url).href,
-              redirects + 1,
-            ),
-          );
-          return;
-        }
-        if (response.statusCode !== 200) {
-          response.destroy();
-          reject(Error());
-          return;
-        }
-        let size = 0;
-        const chunks: Buffer[] = [];
-        response.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > 4 * 1024 * 1024) response.destroy(Error());
-          else chunks.push(chunk);
-        });
-        response.on("error", reject);
-        response.on("end", () =>
-          resolve({
-            text: Buffer.concat(chunks).toString(),
-            usage: String(response.headers["subscription-userinfo"] ?? ""),
-          }),
-        );
-      },
-    );
-    request.on("error", reject);
-  }).catch(async (error) => {
+  const pinned = new URL(url);
+  pinned.hostname = isIP(host) === 6 ? `[${host}]` : host;
+  const request = (proxy?: string) =>
+    fetch(pinned, {
+      headers,
+      redirect: "manual",
+      proxy: proxy ? { url: proxy, respectNoProxy: false } : false,
+      tls: { servername: url.hostname.replace(/^\[|\]$/g, "") },
+      keepalive: false,
+      signal: AbortSignal.timeout(12000),
+    });
+  const response = await request().catch((error) => {
     const proxy = process.env.SUBSCRIPTION_SYNC_PROXY;
     if (
       !proxy ||
@@ -95,39 +56,33 @@ export async function download(
         "ENETUNREACH",
         "EHOSTUNREACH",
         "ABORT_ERR",
-      ].includes(error.code)
+        "TimeoutError",
+        "ConnectionRefused",
+        "ConnectionClosed",
+      ].includes(error.name === "TimeoutError" ? error.name : error.code)
     )
       throw error;
-    const agent = new ProxyAgent({
-      uri: proxy,
-      requestTls: { servername: url.hostname },
-      maxResponseSize: 4 * 1024 * 1024,
-    });
-    try {
-      const pinned = new URL(url);
-      pinned.hostname = isIP(host) === 6 ? `[${host}]` : host;
-      const response = await proxyRequest(pinned, {
-        dispatcher: agent,
-        headers,
-        signal: AbortSignal.timeout(12000),
-      });
-      const location = response.headers.location;
-      if (
-        [301, 302, 303, 307, 308].includes(response.statusCode) &&
-        typeof location === "string"
-      ) {
-        response.body.destroy();
-        return download(new URL(location, url).href, redirects + 1);
-      }
-      if (response.statusCode !== 200) throw Error();
-      return {
-        text: await response.body.text(),
-        usage: String(response.headers["subscription-userinfo"] ?? ""),
-      };
-    } finally {
-      await agent.destroy();
-    }
+    return request(proxy);
   });
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    if (location && [301, 302, 303, 307, 308].includes(response.status))
+      return download(new URL(location, url).href, redirects + 1);
+    throw Error();
+  }
+  if (!response.body) throw Error();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > 4 * 1024 * 1024) throw Error();
+    chunks.push(chunk);
+  }
+  return {
+    text: Buffer.concat(chunks).toString(),
+    usage: response.headers.get("subscription-userinfo") ?? "",
+  };
 }
 export async function load(content: string, fetchSource = download) {
   const raw = content.trim();
@@ -216,7 +171,7 @@ export async function measure(proxy: ProxyConfig) {
       socket.once(tls ? "secureConnect" : "connect", () =>
         finish(Math.round(performance.now() - start) + " ms"),
       );
-      socket.once("error", (error) =>
+      socket.once("error", (error: Error) =>
         finish(/cert|tls|ssl/i.test(error.message) ? "证书异常" : "无法连接"),
       );
     });

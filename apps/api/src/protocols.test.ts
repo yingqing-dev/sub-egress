@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect } from "bun:test";
 import { parse } from "yaml";
 import { country, parseSource } from "@egress/parsers";
 import { build } from "@egress/builders";

@@ -1,8 +1,13 @@
 import { Hono } from "hono";
 import { randomBytes } from "node:crypto";
 import { country } from "@egress/parsers";
-import { auth, revoke, type AuthConfig, type Environment } from "./auth";
-import { hash } from "@node-rs/argon2";
+import {
+  auth,
+  hashPassword,
+  revoke,
+  type AuthConfig,
+  type Environment,
+} from "./auth";
 import { resources } from "./resources";
 import { evaluateRoute } from "./routing";
 import { bodyLimit } from "hono/body-limit";
@@ -290,7 +295,7 @@ export function createApp(
       .insert(users)
       .values({
         ...parsed.data,
-        password: await hash(password!),
+        password: await hashPassword(password!),
         settings: defaults,
         token: token(),
       })

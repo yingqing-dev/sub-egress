@@ -1,6 +1,7 @@
-import { beforeAll, afterAll, expect, it } from "vitest";
+import { beforeAll, afterAll, expect, it } from "bun:test";
 import { parse } from "yaml";
-import { openLocal, token } from "@egress/database";
+import { token } from "@egress/database";
+import { openLocal } from "@egress/database/local";
 import { importSnapshot } from "@egress/database/import";
 import { createApp } from "./api";
 const first = token(),

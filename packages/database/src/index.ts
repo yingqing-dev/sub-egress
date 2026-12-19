@@ -1,12 +1,11 @@
-import { drizzle as postgres } from "drizzle-orm/node-postgres";
-import { Pool, type PoolConfig } from "pg";
-import { readFileSync } from "node:fs";
+import { drizzle as postgres } from "drizzle-orm/bun-sql";
+import { SQL } from "bun";
 import {
   pgTable,
   serial,
   text,
   boolean,
-  jsonb,
+  customType,
   integer,
   primaryKey,
   timestamp,
@@ -14,6 +13,10 @@ import {
 import { eq, sql, and, or, isNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import type { Workspace, ProxyConfig } from "@egress/contracts";
+const jsonb = customType<{ data: unknown }>({
+  dataType: () => "jsonb",
+  toDriver: (value) => sql`${JSON.stringify(value)}::text::jsonb`,
+});
 export const users = pgTable("accounts", {
   id: serial().primaryKey(),
   username: text().unique().notNull(),
@@ -87,78 +90,23 @@ const schema = `
  CREATE TABLE IF NOT EXISTS credentials(id serial PRIMARY KEY,owner integer NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,kind text NOT NULL,key text NOT NULL UNIQUE,name text NOT NULL,secret text,counter int NOT NULL DEFAULT 0,expires timestamp,used timestamp,created timestamp NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS credentials_owner ON credentials(owner,kind);
  ALTER TABLE feeds ADD COLUMN IF NOT EXISTS urls jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS checked timestamp, ADD COLUMN IF NOT EXISTS removed timestamp, ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'local', ADD COLUMN IF NOT EXISTS latency jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;`;
-export async function openLocal(test = false, requestedSchema = "sandbox") {
-  if (!/^[a-z][a-z0-9_]{0,50}$/.test(requestedSchema))
-    throw Error("本地 Schema 名称无效");
-  const namespace = test
-    ? "check_" + randomBytes(8).toString("hex")
-    : requestedSchema;
-  const config = {
-    host: "127.0.0.1",
-    port: 15432,
-    user: "sub_egress_dev",
-    database: "sub_egress_dev",
-    password:
-      process.env.SUB_EGRESS_DEV_PASSWORD ||
-      readFileSync(
-        new URL("../../../.git/local-dev/pg-dev.key", import.meta.url),
-        "utf8",
-      ).trim(),
-    application_name: test ? "sub-egress-test" : "sub-egress-preview",
-    max: test ? 2 : 4,
-    connectionTimeoutMillis: 7000,
-    options: "-c search_path=" + namespace + " -c timezone=UTC",
-  };
-  const control = new Pool({ ...config, max: 1 });
-  try {
-    const { rows } = await control.query(
-      "SELECT current_database() AS db,current_user AS account",
-    );
-    if (rows[0]?.db !== config.database || rows[0].account !== config.user)
-      throw Error("开发库身份校验失败");
-    await control.query(
-      `CREATE SCHEMA ${test ? "" : "IF NOT EXISTS"} "${namespace}"`,
-    );
-    const store = await openPostgres(config);
-    return {
-      ...store,
-      close: async () => {
-        await store.client.end();
-        try {
-          if (test && /^check_[0-9a-f]{16}$/.test(namespace)) {
-            await control.query(`DROP SCHEMA "${namespace}" CASCADE`);
-            if (
-              (
-                await control.query(
-                  "select 1 from pg_namespace where nspname=$1",
-                  [namespace],
-                )
-              ).rowCount
-            )
-              throw Error("测试 schema 清理失败");
-          }
-        } finally {
-          await control.end();
-        }
-      },
-    };
-  } catch (error) {
-    await control.end();
-    throw error;
-  }
-}
-export async function openPostgres(config: PoolConfig) {
-  const client = new Pool(config);
-  client.on("error", () =>
-    console.warn("数据库空闲连接中断，将在下次请求重连"),
-  );
+export async function openPostgres(config: SQL.PostgresOrMySQLOptions) {
+  const client = new SQL({ ...config, adapter: "postgres" });
   const db = postgres(client);
   try {
-    await client.query(schema);
+    const [session] =
+      await client`SELECT current_schema() AS ns, current_setting('TimeZone') AS timezone`;
+    if (
+      session.timezone !== "UTC" ||
+      (config.connection?.search_path &&
+        session.ns !== config.connection.search_path)
+    )
+      throw Error("数据库 Schema 或时区不匹配");
+    await client.unsafe(schema).simple();
     await initialize(db);
     return { client, db };
   } catch (error) {
-    await client.end();
+    await client.close();
     throw error;
   }
 }

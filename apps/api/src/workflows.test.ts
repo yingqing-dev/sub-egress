@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, it, expect } from "vitest";
-import { openLocal, seed, token, feeds, visible } from "@egress/database";
+import { afterAll, beforeAll, it, expect } from "bun:test";
+import { seed, token, feeds, visible } from "@egress/database";
+import { openLocal } from "@egress/database/local";
+import { pbkdf2Sync } from "node:crypto";
+import { verifyPassword } from "./auth";
 import { workspace, security } from "@egress/contracts";
 import { createApp } from "./api";
 import { refresh, ping } from "./resources";
@@ -24,11 +27,26 @@ const json = (data: unknown, method = "POST", cookie = "") => ({
 const cookieFor = (result: Response) =>
   result.headers.get("set-cookie")?.split(";")[0] ?? "";
 it("标准 PostgreSQL 18，隔离测试 schema", async () => {
-  const result = await store.client.query(
-    "select current_schema() as ns, current_setting('server_version_num')::int as version",
-  );
-  expect(result.rows[0].ns).toMatch(/^check_/);
-  expect(result.rows[0].version).toBeGreaterThanOrEqual(180000);
+  const [result] = await store.client`
+    select current_schema() as ns, current_setting('server_version_num')::int as version,
+           current_setting('TimeZone') as timezone`;
+  expect(result.ns).toMatch(/^check_/);
+  expect(result.version).toBeGreaterThanOrEqual(180000);
+  expect(result.timezone).toBe("UTC");
+});
+it("Bun.SQL 不将 JSONB 数组和对象重复编码成字符串", async () => {
+  const [row] = await store.client`
+    select jsonb_typeof(proxies) as proxies, jsonb_typeof(settings) as settings
+    from feeds cross join accounts limit 1`;
+  expect(row).toMatchObject({ proxies: "array", settings: "object" });
+});
+it("旧 PBKDF2 密码仍可验证，拒绝错误密码", async () => {
+  const password = token();
+  const salt = Buffer.from(token(), "hex");
+  const digest = pbkdf2Sync(password, salt, 100000, 32, "sha256");
+  const stored = `pbkdf2:sha256:100000$${salt.toString("hex")}$${digest.toString("hex")}`;
+  expect(await verifyPassword(stored, password)).toBe(true);
+  expect(await verifyPassword(stored, token())).toBe(false);
 });
 it("关闭免密后禁止匿名访问，注册开关与账号权限生效", async () => {
   const data = { username: "tester", password: token() };

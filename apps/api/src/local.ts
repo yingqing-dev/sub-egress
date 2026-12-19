@@ -1,8 +1,8 @@
-import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
+import { serveStatic } from "hono/bun";
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
-import { openLocal, seed } from "@egress/database";
+import { seed } from "@egress/database";
+import { openLocal } from "@egress/database/local";
 import { createApp } from "./api";
 import { scheduler } from "./resources";
 type LocalAuth = {
@@ -56,9 +56,9 @@ app.all("/api/*", (c) => c.notFound());
 app.all("/c/*", (c) => c.notFound());
 app.use("/assets/*", serveStatic({ root: "apps/web/dist" }));
 app.get("*", serveStatic({ path: "apps/web/dist/index.html" }));
-const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 8100 });
+const server = Bun.serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 8100 });
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
     stop();
-    server.close(() => void close());
+    void server.stop().then(close);
   });

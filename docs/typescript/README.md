@@ -1,18 +1,18 @@
 # TypeScript 开发与生产运行
 
-工作区使用 pnpm Monorepo，前端、后端与共享包均为 TypeScript。
+工作区使用 Bun Workspaces，前端、后端与共享包均为 TypeScript。
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build
-pnpm dev
+bun install --frozen-lockfile
+bun run build
+bun run dev
 ```
 
-使用 Node.js 24 和 pnpm 9.15.5。新版入口为 http://127.0.0.1:8100。修改前端后执行 `pnpm build`，修改后端后重启本地进程。`pnpm test` 使用开发库内独立的临时 PostgreSQL Schema，结束后清理。
+使用 Bun 1.5.0。新版入口为 http://127.0.0.1:8100。修改前端后执行 `bun run build`，修改后端后重启本地进程。`bun run test` 使用开发库内独立的临时 PostgreSQL Schema，结束后清理。
 
 ## 生产运行
 
-根 `Dockerfile` 构建前后端，入口为 `apps/api/src/production.ts`，监听 `8000`。生产环境不使用 `pnpm dev`，不创建演示账号，也不读取本地开发凭据。
+根 `Dockerfile` 从源码构建前端，由 Bun 直接执行 `apps/api/src/production.ts`，监听 `8000`。生产环境不使用 `bun run dev`，不创建演示账号，也不读取本地开发凭据。
 
 - `PUBLIC_ORIGIN` 必须为不带末尾斜杠的 HTTPS 源站地址。反向代理保留原 Host、路径与查询参数，并禁用含订阅令牌的访问日志。`/health` 检查数据库连接。
 - `DATABASE_URL` 指向独立的 PostgreSQL 数据库，启动前用 `importSnapshot` 导入一致性快照。原库与新库不双写，切换前需核对用户、授权、令牌和订阅配置的增量变化。

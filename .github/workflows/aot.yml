@@ -1,0 +1,81 @@
+name: Standalone binaries
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run build:aot
+      - name: Test standalone server without source files
+        if: runner.os == 'Linux'
+        env:
+          PUBLIC_ORIGIN: https://test.invalid
+          PREVIEW: '1'
+        run: |
+          set -eu
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          export DATABASE_URL="postgres://sub_egress_dev:$password@127.0.0.1:15432/sub_egress_dev"
+          docker run -d --rm --name smoke-db -p 127.0.0.1:15432:5432 \
+            -e POSTGRES_USER=sub_egress_dev -e POSTGRES_PASSWORD="$password" postgres:18-alpine
+          trap 'docker stop smoke-db' EXIT
+          timeout 60 bash -c 'until docker exec smoke-db pg_isready -h 127.0.0.1 -U sub_egress_dev; do sleep 1; done'
+          TEST_SUBSCRIPTION_TOKEN=$(bun -e '
+            import {openPostgres, seed} from "./packages/database/src/index.ts";
+            const {client, db} = await openPostgres({url: process.env.DATABASE_URL, connection: {timezone:"UTC"}});
+            await seed(db);
+            const [account] = await client`select token from accounts where id = 1`;
+            await client.close();
+            console.log(account.token);')
+          echo "::add-mask::$TEST_SUBSCRIPTION_TOKEN"
+          export TEST_SUBSCRIPTION_TOKEN
+          (cd "$RUNNER_TEMP" && exec "$GITHUB_WORKSPACE/dist/sub-egress") &
+          server=$!
+          trap 'kill "$server" || true; docker stop smoke-db' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health
+          bun scripts/check-delivery.ts
+      - run: |
+          cd dist
+          mv sub-egress sub-egress-${{ matrix.target }}
+          shasum -a 256 sub-egress-${{ matrix.target }} > sub-egress-${{ matrix.target }}.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sub-egress-${{ matrix.target }}
+          path: dist/sub-egress-*
+          if-no-files-found: error
+  attach:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sub-egress-*
+          merge-multiple: true
+      - run: gh release upload "$TAG" sub-egress-* --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

@@ -1,5 +1,4 @@
 import { createHash, pbkdf2Sync, timingSafeEqual } from "node:crypto";
-import { hash, verify as verifyArgon2 } from "@node-rs/argon2";
 import { and, eq, inArray, isNull, gt, or } from "drizzle-orm";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Context, Hono } from "hono";
@@ -31,6 +30,12 @@ export type AuthConfig = {
 };
 export const digest = (raw: string) =>
   createHash("sha256").update(raw).digest("hex");
+export const hashPassword = (password: string) =>
+  Bun.password.hash(password, {
+    algorithm: "argon2id",
+    memoryCost: 19456,
+    timeCost: 2,
+  });
 export async function verifyPassword(stored: string, password: string) {
   if (stored.startsWith("pbkdf2:sha256:")) {
     try {
@@ -59,7 +64,10 @@ export async function verifyPassword(stored: string, password: string) {
     }
   }
   try {
-    return await verifyArgon2(stored, password);
+    return (
+      stored.startsWith("$argon2") &&
+      (await Bun.password.verify(password, stored))
+    );
   } catch {
     return false;
   }
@@ -181,7 +189,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       .insert(users)
       .values({
         username: input.data.username,
-        password: await hash(input.data.password),
+        password: await hashPassword(input.data.password),
         settings: defaults,
         token: token(),
       })
@@ -293,7 +301,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       !(await verifyPassword(me.password, input.data.old ?? ""))
     )
       return context.text("当前密码不正确", 403);
-    const password = await hash(input.data.password);
+    const password = await hashPassword(input.data.password);
     await db.transaction(async (tx) => {
       await tx.update(users).set({ password }).where(eq(users.id, id));
       await tx

@@ -1,5 +1,4 @@
 import * as oidc from "openid-client";
-import { ProxyAgent } from "undici";
 import { getCookie } from "hono/cookie";
 import { and, eq } from "drizzle-orm";
 import { credentials, token, type DB, users } from "@egress/database";
@@ -13,8 +12,8 @@ import {
 
 export function external(app: Service, db: DB, config: AuthConfig) {
   const githubProxy = process.env.GITHUB_PROXY
-    ? { dispatcher: new ProxyAgent(process.env.GITHUB_PROXY) }
-    : {};
+    ? { proxy: { url: process.env.GITHUB_PROXY, respectNoProxy: false } }
+    : { proxy: false as const };
   const pending = new Map<
     string,
     {

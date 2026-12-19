@@ -9,11 +9,12 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node", "vite/client"],
+    "types": ["bun", "vite/client"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
   "include": [
+    "scripts/**/*.ts",
     "apps/**/*.ts",
     "apps/**/*.vue",
     "packages/**/*.ts",

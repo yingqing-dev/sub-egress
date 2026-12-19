@@ -81,7 +81,7 @@ export async function ping(
   await db
     .update(feeds)
     .set({
-      latency: sql`${feeds.latency} || ${JSON.stringify(results)}::jsonb`,
+      latency: sql`${feeds.latency} || ${JSON.stringify(results)}::text::jsonb`,
     })
     .where(unchanged(source));
   return results;

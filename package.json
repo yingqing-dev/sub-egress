@@ -3,21 +3,24 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@9.15.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
-    "dev": "tsx apps/api/src/local.ts",
-    "check": "vue-tsc --noEmit",
-    "test": "vitest run apps packages",
-    "build": "pnpm check && vite build apps/web"
+    "dev": "bun apps/api/src/local.ts",
+    "check": "bun --bun vue-tsc --noEmit",
+    "test": "bun test ./apps ./packages",
+    "build": "bun run check && bun --bun vite build apps/web",
+    "build:aot": "bun run build && bun compile apps/api/src/production.ts --root . --asset ./apps/web/dist --outfile dist/sub-egress"
   },
   "devDependencies": {
-    "@types/node": "24",
+    "@types/bun": "1.5.0",
     "prettier": "^3.10.3",
-    "tsx": "^4.23.16",
     "typescript": "5",
     "vite": "8",
-    "vitest": "4",
     "vue": "3",
     "vue-tsc": "3"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

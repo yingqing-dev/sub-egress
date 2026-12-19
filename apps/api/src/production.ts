@@ -1,5 +1,5 @@
-import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
+import { serveStatic } from "hono/bun";
+import { resolve } from "node:path";
 import { Hono } from "hono";
 import { openPostgres, users } from "@egress/database";
 import { createApp } from "./api";
@@ -14,9 +14,9 @@ if (
 )
   throw Error("Invalid production configuration");
 const { client, db } = await openPostgres({
-  connectionString: env.DATABASE_URL,
-  options: "-c timezone=UTC",
-  connectionTimeoutMillis: 7000,
+  url: env.DATABASE_URL,
+  connection: { timezone: "UTC" },
+  connectionTimeout: 7,
 });
 if (!(await db.select({ id: users.id }).from(users).limit(1)).length)
   throw Error("Database migration required");
@@ -34,10 +34,11 @@ app.route(
 );
 app.all("/api/*", (context) => context.notFound());
 app.all("/c/*", (context) => context.notFound());
-app.use("/assets/*", serveStatic({ root: "apps/web/dist" }));
-app.get("*", serveStatic({ path: "apps/web/dist/index.html" }));
+const frontend = resolve(import.meta.dir, "../../web/dist");
+app.use("/assets/*", serveStatic({ root: frontend }));
+app.get("*", serveStatic({ root: frontend, path: "index.html" }));
 const stop = env.PREVIEW === "1" ? () => {} : scheduler(db);
-const server = serve({
+const server = Bun.serve({
   port: 8000,
   hostname: "0.0.0.0",
   fetch(request) {
@@ -45,7 +46,7 @@ const server = serve({
     if (url.pathname !== "/health") {
       const source = request.headers.get("origin");
       if (
-        url.host !== origin.host ||
+        request.headers.get("host") !== origin.host ||
         (source &&
           source !== origin.origin &&
           !["GET", "HEAD"].includes(request.method)) ||
@@ -62,5 +63,5 @@ const server = serve({
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
     stop();
-    server.close(() => void client.end());
+    void server.stop().then(() => client.close());
   });
