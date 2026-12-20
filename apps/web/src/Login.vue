@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { startAuthentication } from "@simplewebauthn/browser";
 import {
   AlertCircle,
@@ -16,16 +16,26 @@ import {
 } from "@lucide/vue";
 import { request, useOptions } from "./state";
 
-const { data } = useOptions();
+const { data, error } = useOptions();
+const setup = computed(() => data.value?.setup);
+const initialCode =
+  location.pathname === "/setup" ? location.hash.slice(1) : "";
+const code = ref(initialCode);
+if (initialCode) history.replaceState(history.state, "", "/setup");
+watch(setup, (pending) => {
+  if (pending && location.pathname !== "/setup")
+    history.replaceState(history.state, "", "/setup");
+});
 const username = ref(""),
   password = ref(""),
   confirmPassword = ref(""),
   showPassword = ref(false),
   failure = ref(""),
   busy = ref(false),
-  register = ref(false);
+  signup = ref(false);
+const register = computed(() => signup.value || setup.value);
 function toggleMode() {
-  register.value = !register.value;
+  signup.value = !signup.value;
   failure.value = "";
   password.value = "";
   confirmPassword.value = "";
@@ -49,6 +59,7 @@ async function login(mode: string) {
       await request("auth/" + mode, "POST", {
         username: username.value,
         password: password.value,
+        code: mode === "setup" ? code.value.trim() : undefined,
       });
     }
     location.replace("/");
@@ -94,12 +105,24 @@ async function login(mode: string) {
             </p>
           </div>
         </div>
-        <small class="introFoot">sub-egress · 2.0 TypeScript workspace</small>
+        <small class="introFoot">sub-egress · 2.1</small>
       </div>
 
       <div class="loginCard">
         <div class="loginBrand"><RadioTower /><strong>sub-egress</strong></div>
-        <div class="loginHeading">
+        <div v-if="error" class="loginHeading" role="alert">
+          <h2>无法读取服务状态</h2>
+          <p>请检查服务是否运行，再刷新页面。</p>
+        </div>
+        <div v-else-if="setup" class="loginHeading">
+          <span>首次设置</span>
+          <h2>创建管理员账号</h2>
+          <p>
+            用户名使用 3–32
+            位小写字母、数字、下划线或短横线。账号和订阅保存在本机数据目录。
+          </p>
+        </div>
+        <div v-else-if="data" class="loginHeading">
           <span>{{ register ? "创建本地账号" : "欢迎回来" }}</span>
           <h2>{{ register ? "创建工作台账号" : "登录工作台" }}</h2>
           <p>
@@ -111,9 +134,27 @@ async function login(mode: string) {
           </p>
         </div>
         <form
+          v-if="data"
           class="formStack loginForm"
-          @submit.prevent="login(register ? 'register' : 'login')"
+          @submit.prevent="
+            login(setup ? 'setup' : register ? 'register' : 'login')
+          "
         >
+          <label v-if="setup && !initialCode" class="field">
+            <span>一次性配对码</span>
+            <input
+              v-model="code"
+              required
+              type="password"
+              autocomplete="off"
+              placeholder="从数据目录的 setup-code 文件读取"
+            />
+            <small
+              >Docker：<code
+                >docker compose exec sub-egress cat /app/data/setup-code</code
+              ></small
+            >
+          </label>
           <label class="field">
             <span>用户名</span>
             <input
@@ -165,12 +206,18 @@ async function login(mode: string) {
           </p>
           <button class="uiBtn primary loginSubmit" :disabled="busy">
             <span>{{
-              busy ? "正在处理…" : register ? "创建账号" : "登录"
+              busy
+                ? "正在处理…"
+                : setup
+                  ? "创建并进入工作台"
+                  : register
+                    ? "创建账号"
+                    : "登录"
             }}</span><ArrowRight />
           </button>
         </form>
 
-        <div class="otherLogin">
+        <div v-if="data && !setup" class="otherLogin">
           <div><i></i><span>其他方式</span><i></i></div>
           <button class="uiBtn" :disabled="busy" @click="login('passkey')">
             <Fingerprint />使用通行密钥

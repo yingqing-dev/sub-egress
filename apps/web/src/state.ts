@@ -39,6 +39,7 @@ export function useOptions() {
       z
         .object({
           local: z.boolean(),
+          setup: z.boolean().default(false),
           registration: z.boolean(),
           oidc: z.boolean(),
           github: z.boolean(),

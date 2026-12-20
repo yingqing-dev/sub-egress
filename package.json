@@ -1,11 +1,13 @@
 {
   "name": "sub-egress",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun apps/api/src/local.ts",
+    "dev:ui": "bun apps/api/src/local.ts --ui",
+    "check:sqlite": "bun scripts/check-sqlite.ts",
     "check": "bun --bun vue-tsc --noEmit",
     "test": "bun test ./apps ./packages",
     "build": "bun run check && bun --bun vite build apps/web",

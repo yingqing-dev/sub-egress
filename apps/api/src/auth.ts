@@ -1,26 +1,41 @@
 import { createHash, pbkdf2Sync, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNull, gt, or } from "drizzle-orm";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import {
-  credentials,
+  accounts,
+  addAccount,
+  updateAccount,
+  addKey,
+  updateKey,
+  keysFor,
+  revokeKeys,
+  removeKey,
+  resetPassword,
+  securityKinds,
   defaults,
-  globals,
+  platformRows,
   token,
-  users,
+  type Account,
   type DB,
 } from "@egress/database";
 import { newMember } from "@egress/contracts";
 import { external } from "./external";
 import { passkeys } from "./passkeys";
 export type Environment = {
-  Variables: { account: typeof users.$inferSelect; method: string };
+  Variables: { account: Account; method: string; sessionName: string };
 };
 export type Service = Hono<Environment>;
 export type Web = Context<Environment>;
 export type AuthConfig = {
   origin: string;
+  sessionName?: string;
+  setup?: {
+    pending(): boolean;
+    accepts(code: string): boolean;
+    create(username: string, password: string): number | undefined;
+    ready(): void;
+  };
   localUser?: number;
   issuer?: string;
   clientId?: string;
@@ -87,59 +102,44 @@ export const cookie = (
     path: "/",
   });
 export async function session(db: DB, context: Web, id: number) {
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.id, id), eq(users.active, true)));
+  const [user] = await accounts(db, { id, active: true });
   if (!user) return context.text("登录失败", 401);
   const raw = token();
-  await db.insert(credentials).values({
+  await addKey(db, {
     owner: id,
     kind: "session",
     key: digest(raw),
     name: "浏览器会话",
     expires: new Date(Date.now() + 86400000),
   });
-  cookie(context, "egress", raw, 86400);
+  cookie(context, context.get("sessionName"), raw, 86400);
   return context.json({ ok: true });
 }
 export async function identify(db: DB, context: Web, localUser?: number) {
   const header = context.req.header("authorization");
-  const stored = getCookie(context, "egress");
+  const stored = getCookie(context, context.get("sessionName"));
   if (!header && !stored && localUser)
     return { id: localUser, method: "local" };
   const method = header ? "api" : "session";
   const raw = header ? header.match(/^Bearer ([^\s]+)$/i)?.[1] : stored;
   if (!raw || raw === "logout") return;
-  const [key] = await db
-    .select()
-    .from(credentials)
-    .where(
-      and(
-        eq(credentials.kind, method),
-        eq(credentials.key, digest(raw)),
-        or(isNull(credentials.expires), gt(credentials.expires, new Date())),
-      ),
-    );
+  const [key] = await keysFor(db, {
+    kinds: [method],
+    key: digest(raw),
+    valid: true,
+  });
   if (!key) return;
-  if (header)
-    await db
-      .update(credentials)
-      .set({ used: new Date() })
-      .where(eq(credentials.id, key.id));
+  if (header) await updateKey(db, key.id, { used: new Date() });
   return { id: key.owner, method };
 }
 export async function revoke(db: DB, id: number) {
-  await db
-    .delete(credentials)
-    .where(
-      and(
-        eq(credentials.owner, id),
-        inArray(credentials.kind, ["session", "api"]),
-      ),
-    );
+  await revokeKeys(db, { owner: id, kinds: ["session", "api"] });
 }
 export function auth(app: Service, db: DB, config: AuthConfig) {
+  app.use("/api/*", async (context, next) => {
+    context.set("sessionName", config.sessionName ?? "egress");
+    await next();
+  });
   const attempts = new Map<string, { until: number; count: number }>();
   app.use("/api/auth/*", async (context, next) => {
     const key = context.req.path;
@@ -152,14 +152,39 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     await next();
   });
   app.get("/api/auth/options", async (context) => {
-    const [global] = await db.select().from(globals);
+    const [global] = await platformRows(db);
     return context.json({
+      setup: !!config.setup?.pending(),
       local: !!config.localUser,
       registration: !!global?.value.registration,
       oidc: !!(config.issuer && config.clientId && config.secret),
       github: !!(config.githubId && config.githubSecret),
     });
   });
+  const setup = config.setup;
+  if (setup)
+    app.post("/api/auth/setup", async (context) => {
+      if (!setup.pending()) return context.text("已完成初始化，请登录", 409);
+      if (
+        context.req.header("origin") !== config.origin ||
+        context.req.header("host") !== new URL(config.origin).host
+      )
+        return context.text("请使用本机管理地址", 403);
+      const input = newMember
+        .required()
+        .extend({ code: z.string() })
+        .safeParse(await body(context));
+      if (!input.success) return context.text("请检查用户名和密码长度", 400);
+      if (!setup.accepts(input.data.code))
+        return context.text("配对码无效或已过期，请重新启动服务获取新码", 403);
+      const id = setup.create(
+        input.data.username,
+        await hashPassword(input.data.password),
+      );
+      if (!id) return context.text("设置已结束，请刷新页面", 409);
+      setup.ready();
+      return session(db, context, id);
+    });
   app.post("/api/auth/login", async (context) => {
     const input = z
       .object({
@@ -168,10 +193,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       })
       .safeParse(await body(context));
     if (!input.success) return context.text("账号或密码错误", 401);
-    const [account] = await db
-      .select()
-      .from(users)
-      .where(eq(users.username, input.data.username));
+    const [account] = await accounts(db, { username: input.data.username });
     if (
       !account?.password ||
       !account.active ||
@@ -181,20 +203,16 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     return session(db, context, account.id);
   });
   app.post("/api/auth/register", async (context) => {
-    const [global] = await db.select().from(globals);
+    const [global] = await platformRows(db);
     if (!global?.value.registration) return context.text("未开放注册", 403);
     const input = newMember.required().safeParse(await body(context));
     if (!input.success) return context.text("请检查用户名和密码长度", 400);
-    const [account] = await db
-      .insert(users)
-      .values({
-        username: input.data.username,
-        password: await hashPassword(input.data.password),
-        settings: defaults,
-        token: token(),
-      })
-      .onConflictDoNothing()
-      .returning();
+    const [account] = await addAccount(db, {
+      username: input.data.username,
+      password: await hashPassword(input.data.password),
+      settings: defaults,
+      token: token(),
+    });
     if (!account) return context.text("用户名不可用", 409);
     return session(db, context, account.id);
   });
@@ -203,17 +221,9 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       session(db, context, config.localUser!),
     );
   app.post("/api/auth/logout", async (context) => {
-    const raw = getCookie(context, "egress");
-    if (raw)
-      await db
-        .delete(credentials)
-        .where(
-          and(
-            eq(credentials.kind, "session"),
-            eq(credentials.key, digest(raw)),
-          ),
-        );
-    cookie(context, "egress", "logout", 86400 * 365);
+    const raw = getCookie(context, context.get("sessionName"));
+    if (raw) await revokeKeys(db, { kinds: ["session"], key: digest(raw) });
+    cookie(context, context.get("sessionName"), "logout", 86400 * 365);
     return context.json({ ok: true });
   });
   external(app, db, config);
@@ -221,10 +231,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
   app.use("/api/*", async (context, next) => {
     const identity = await identify(db, context, config.localUser);
     if (!identity) return context.text("请登录", 401);
-    const [account] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, identity.id), eq(users.active, true)));
+    const [account] = await accounts(db, { id: identity.id, active: true });
     if (!account) return context.text("请登录", 401);
     if (context.req.path.startsWith("/api/admin/") && account.role !== "admin")
       return context.text("无权限", 403);
@@ -243,37 +250,19 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       .object({ theme: z.enum(["dark", "light", "system"]) })
       .safeParse(await body(context));
     if (!input.success) return context.text("主题无效", 400);
-    await db
-      .update(users)
-      .set(input.data)
-      .where(eq(users.id, context.get("account").id));
+    await updateAccount(db, context.get("account").id, input.data);
     return context.json({ ok: true });
   });
   app.get("/api/security/:id", async (context) => {
     const me = context.get("account");
     const id = Number(context.req.param("id"));
     if (id !== me.id && me.role !== "admin") return context.text("无权限", 403);
-    const [account] = await db.select().from(users).where(eq(users.id, id));
+    const [account] = await accounts(db, { id });
     if (!account) return context.text("找不到账号", 404);
-    const keys = await db
-      .select({
-        id: credentials.id,
-        name: credentials.name,
-        kind: credentials.kind,
-        created: credentials.created,
-        used: credentials.used,
-        expires: credentials.expires,
-        secret: credentials.secret,
-      })
-      .from(credentials)
-      .where(
-        and(
-          eq(credentials.owner, id),
-          inArray(credentials.kind, ["passkey", "oidc", "github", "api"]),
-        ),
-      );
+    const keys = await keysFor(db, { owner: id, kinds: securityKinds });
     return context.json({
-      keys: keys.map(({ secret, ...key }) => {
+      keys: keys.map(({ secret, id, name, kind, created, used, expires }) => {
+        const key = { id, name, kind, created, used, expires };
         if (!["oidc", "github"].includes(key.kind) || !secret) return key;
         try {
           return { ...key, profile: JSON.parse(secret) };
@@ -302,12 +291,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     )
       return context.text("当前密码不正确", 403);
     const password = await hashPassword(input.data.password);
-    await db.transaction(async (tx) => {
-      await tx.update(users).set({ password }).where(eq(users.id, id));
-      await tx
-        .delete(credentials)
-        .where(and(eq(credentials.owner, id), eq(credentials.kind, "session")));
-    });
+    await resetPassword(db, id, password);
     return id === me.id ? session(db, context, id) : context.json({ ok: true });
   });
   app.post("/api/security/api", async (context) => {
@@ -318,19 +302,14 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       })
       .safeParse(await body(context));
     if (!input.success) return context.text("密钥参数错误", 400);
-    const existing = await db
-      .select({ id: credentials.id })
-      .from(credentials)
-      .where(
-        and(
-          eq(credentials.owner, context.get("account").id),
-          eq(credentials.kind, "api"),
-        ),
-      );
+    const existing = await keysFor(db, {
+      owner: context.get("account").id,
+      kinds: ["api"],
+    });
     if (existing.length >= 10)
       return context.text("每个账号最多保留 10 个 API 密钥", 400);
     const raw = "se_" + token();
-    await db.insert(credentials).values({
+    await addKey(db, {
       owner: context.get("account").id,
       kind: "api",
       name: input.data.name,
@@ -344,34 +323,7 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       id = Number(context.req.param("id")),
       key = Number(context.req.param("key"));
     if (id !== me.id && me.role !== "admin") return context.text("无权限", 403);
-    const result = await db.transaction(async (tx) => {
-      const [account] = await tx
-        .select()
-        .from(users)
-        .where(eq(users.id, id))
-        .for("update");
-      const keys = await tx
-        .select()
-        .from(credentials)
-        .where(
-          and(
-            eq(credentials.owner, id),
-            inArray(credentials.kind, ["passkey", "oidc", "github", "api"]),
-          ),
-        );
-      const target = keys.find((entry) => entry.id === key);
-      if (!account || !target) return false;
-      if (
-        target.kind !== "api" &&
-        !account.password &&
-        !keys.some((entry) => entry.kind !== "api" && entry.id !== key)
-      )
-        return false;
-      await tx
-        .delete(credentials)
-        .where(and(eq(credentials.id, key), eq(credentials.owner, id)));
-      return true;
-    });
+    const result = await removeKey(db, id, key);
     return result
       ? context.json({ ok: true })
       : context.text("凭据不存在或需先设置其他登录方式", 409);

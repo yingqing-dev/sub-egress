@@ -35,6 +35,32 @@ const healthyNodes = computed(
 </script>
 
 <template>
+  <section v-if="!model.nodes.length" class="panelHead">
+    <div>
+      <h2>{{ !model.sources.length ? "添加第一个订阅源" : "暂无可用节点" }}</h2>
+      <p v-if="!model.sources.length">
+        粘贴 HTTPS
+        订阅地址或本地配置，然后为设备生成订阅链接。共享来源需由管理员授权。
+      </p>
+      <p v-else-if="model.sources.every((source) => !source.enabled)">
+        全部订阅源已停用，请先启用一个来源。
+      </p>
+      <p
+        v-else-if="
+          !model.sources.some((source) => source.enabled && source.subscribed)
+        "
+      >
+        请开启个人订阅，或联系管理员检查共享授权。
+      </p>
+      <p v-else>检查来源配置和最近同步结果，确认存在可导入节点。</p>
+    </div>
+    <RouterLink
+      class="uiBtn primary"
+      :to="model.sources.length ? '/sources' : '/sources?add=1'"
+    >
+      {{ model.sources.length ? "查看订阅源" : "添加订阅源" }} <ArrowUpRight />
+    </RouterLink>
+  </section>
   <div class="metrics">
     <RouterLink
       v-for="[key, to, label, value] in [

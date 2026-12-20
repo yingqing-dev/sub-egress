@@ -18,7 +18,8 @@ COPY packages packages
 RUN bun run build
 
 FROM workspace
-ENV NODE_ENV=production
+ENV NODE_ENV=production SUB_EGRESS_CONTAINER=1
+RUN mkdir -p /app/data && chown bun:bun /app/data && chmod 700 /app/data
 RUN bun install --frozen-lockfile --production --filter @egress/api
 COPY apps/api/src apps/api/src
 COPY packages packages

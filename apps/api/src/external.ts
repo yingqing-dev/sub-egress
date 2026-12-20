@@ -1,7 +1,13 @@
 import * as oidc from "openid-client";
 import { getCookie } from "hono/cookie";
-import { and, eq } from "drizzle-orm";
-import { credentials, token, type DB, users } from "@egress/database";
+import {
+  accounts,
+  keysFor,
+  addKey,
+  updateKey,
+  token,
+  type DB,
+} from "@egress/database";
 import {
   cookie,
   identify,
@@ -150,27 +156,18 @@ export function external(app: Service, db: DB, config: AuthConfig) {
         const identity = await identify(db, context, config.localUser);
         if (identity?.id !== flow.owner || identity.method === "api")
           throw Error();
-        const [active] = await db
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.active, true), eq(users.id, flow.owner)));
+        const [active] = await accounts(db, { active: true, id: flow.owner });
         if (!active) throw Error();
-        const [existing] = await db
-          .select()
-          .from(credentials)
-          .where(eq(credentials.key, key));
+        const [existing] = await keysFor(db, { key });
         if (existing && existing.owner !== flow.owner) throw Error();
         if (existing)
-          await db
-            .update(credentials)
-            .set({
-              name,
-              secret: JSON.stringify(profileData),
-              used: new Date(),
-            })
-            .where(eq(credentials.id, existing.id));
+          await updateKey(db, existing.id, {
+            name,
+            secret: JSON.stringify(profileData),
+            used: new Date(),
+          });
         else
-          await db.insert(credentials).values({
+          await addKey(db, {
             owner: flow.owner,
             kind: flow.provider,
             name,
@@ -180,18 +177,12 @@ export function external(app: Service, db: DB, config: AuthConfig) {
           });
         return context.redirect("/security/oauth");
       }
-      const [record] = await db
-        .select()
-        .from(credentials)
-        .where(eq(credentials.key, key));
+      const [record] = await keysFor(db, { key });
       if (!record)
         return context.text("请先登录已有账号，再从账号安全绑定此身份。", 403);
       const response = await session(db, context, record.owner);
       if (!response.ok) return response;
-      await db
-        .update(credentials)
-        .set({ used: new Date() })
-        .where(eq(credentials.id, record.id));
+      await updateKey(db, record.id, { used: new Date() });
       return context.redirect("/");
     } catch {
       return context.text("第三方登录失败，请检查绑定与授权状态", 400);

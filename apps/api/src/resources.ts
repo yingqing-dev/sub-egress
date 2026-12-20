@@ -1,17 +1,17 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { newSource, toggle } from "@egress/contracts";
-import { feeds, globals, visible, type DB } from "@egress/database";
+import {
+  addFeed,
+  changeFeed,
+  currentFeeds,
+  platformRows,
+  visible,
+  type DB,
+  type Feed,
+} from "@egress/database";
 import { body, type Service } from "./auth";
 import { load, measure } from "./network";
 
-type Feed = typeof feeds.$inferSelect;
-const unchanged = (source: Feed) =>
-  and(
-    eq(feeds.id, source.id),
-    eq(feeds.revision, source.revision),
-    isNull(feeds.removed),
-  );
 export async function refresh(db: DB, source: Feed, loader = load) {
   try {
     const result = await loader(source.urls.join("\n"));
@@ -35,21 +35,14 @@ export async function refresh(db: DB, source: Feed, loader = load) {
     }
     const changed =
       JSON.stringify(source.proxies) !== JSON.stringify(result.proxies);
-    const rows = await db
-      .update(feeds)
-      .set({
-        ...result,
-        latency: changed ? {} : undefined,
-        revision: source.revision + 1,
-      })
-      .where(unchanged(source))
-      .returning();
+    const rows = await changeFeed(db, source, {
+      ...result,
+      latency: changed ? {} : undefined,
+      revision: source.revision + 1,
+    });
     return !!rows.length;
   } catch {
-    await db
-      .update(feeds)
-      .set({ status: "error", checked: new Date() })
-      .where(unchanged(source));
+    await changeFeed(db, source, { status: "error", checked: new Date() });
     return false;
   }
 }
@@ -78,29 +71,19 @@ export async function ping(
       }
     }),
   );
-  await db
-    .update(feeds)
-    .set({
-      latency: sql`${feeds.latency} || ${JSON.stringify(results)}::text::jsonb`,
-    })
-    .where(unchanged(source));
+  await changeFeed(db, source, {}, results);
   return results;
 }
 export function scheduler(db: DB) {
-  let running = false,
+  let running: Promise<void> | undefined,
     lastPing = Date.now();
-  const timer = setInterval(async () => {
-    if (running) return;
-    running = true;
+  async function tick() {
     try {
-      const [global] = await db.select().from(globals);
+      const [global] = await platformRows(db);
       const sync = global?.value.syncMinutes ?? 60,
         interval = global?.value.pingMinutes;
       const due = interval && Date.now() - lastPing >= interval * 60000;
-      const sources = await db
-        .select()
-        .from(feeds)
-        .where(and(isNull(feeds.removed), eq(feeds.enabled, true)));
+      const sources = await currentFeeds(db);
       for (const source of sources) {
         if (
           source.urls.length &&
@@ -112,12 +95,35 @@ export function scheduler(db: DB) {
       if (due) lastPing = Date.now();
     } catch {
       console.warn("后台任务失败，下一周期重试");
-    } finally {
-      running = false;
     }
+  }
+  const timer = setInterval(() => {
+    running ??= tick().finally(() => {
+      running = undefined;
+    });
   }, 60000);
   timer.unref();
-  return () => clearInterval(timer);
+  return async () => {
+    clearInterval(timer);
+    await running;
+  };
+}
+function sourceFailure(error: unknown) {
+  if (
+    error instanceof Error &&
+    (error.name === "TimeoutError" ||
+      ("code" in error && error.code === "ETIMEDOUT"))
+  )
+    return "下载超时，请检查网络后重试";
+  if (
+    (error instanceof Error && error.message === "NO_USABLE_NODES") ||
+    (error instanceof z.ZodError &&
+      error.issues.some(
+        (issue) => issue.code === "too_small" && !issue.path.length,
+      ))
+  )
+    return "未找到可用节点，请检查来源内容";
+  return "无法读取订阅，请检查 HTTPS 地址或配置格式";
 }
 export function resources(app: Service, db: DB) {
   app.post("/api/sources/probe", async (context) => {
@@ -132,8 +138,8 @@ export function resources(app: Service, db: DB) {
         quota: data.quota,
         types: [...new Set(data.proxies.map((item) => item.type))],
       });
-    } catch {
-      return context.text("无法读取订阅，请检查 HTTPS 地址或配置内容", 400);
+    } catch (error) {
+      return context.text(sourceFailure(error), 400);
     }
   });
   app.post("/api/sources", async (context) => {
@@ -145,10 +151,10 @@ export function resources(app: Service, db: DB) {
     let data;
     try {
       data = await load(content);
-    } catch {
-      return context.text("订阅解析失败", 400);
+    } catch (error) {
+      return context.text(sourceFailure(error), 400);
     }
-    await db.insert(feeds).values({
+    await addFeed(db, {
       name,
       premium,
       owner: shared ? null : me.id,
@@ -168,11 +174,10 @@ export function resources(app: Service, db: DB) {
     if (!source) return context.text("无权限", 403);
     const disabled = source.disabled.filter((value) => value !== me.id);
     if (!input.data.enabled) disabled.push(me.id);
-    const rows = await db
-      .update(feeds)
-      .set({ disabled, revision: source.revision + 1 })
-      .where(unchanged(source))
-      .returning();
+    const rows = await changeFeed(db, source, {
+      disabled,
+      revision: source.revision + 1,
+    });
     return rows.length
       ? context.json({ ok: true })
       : context.text("订阅源已更新，请刷新", 409);
@@ -200,10 +205,7 @@ export function resources(app: Service, db: DB) {
   app.on(["PUT", "DELETE", "POST"], "/api/sources/:id", async (context) => {
     const me = context.get("account"),
       id = Number(context.req.param("id"));
-    const [source] = await db
-      .select()
-      .from(feeds)
-      .where(and(eq(feeds.id, id), isNull(feeds.removed)));
+    const [source] = await currentFeeds(db, id);
     if (
       !source ||
       (source.owner === null ? me.role !== "admin" : me.id !== source.owner)
@@ -236,11 +238,10 @@ export function resources(app: Service, db: DB) {
         }
       }
     }
-    const rows = await db
-      .update(feeds)
-      .set({ ...changes, revision: source.revision + 1 })
-      .where(unchanged(source))
-      .returning();
+    const rows = await changeFeed(db, source, {
+      ...changes,
+      revision: source.revision + 1,
+    });
     return rows.length
       ? context.json({ ok: true })
       : context.text("订阅源已更新，请刷新", 409);

@@ -2,7 +2,19 @@
 
 将共享和个人订阅源汇总为设备配置。用户用同一个 `/c/{token}` 地址刷新订阅，服务按账号授权、启用状态和分流规则生成 Clash、FlClash、Stash、Sing-box 或 Base64 输出。
 
+## 2.1.0 快速开始
+
+**Docker 新装**：在仓库根目录运行 `docker compose up -d --build`，无需 `.env` 或数据库服务。浏览器访问 `http://127.0.0.1:8000`，执行 `docker compose exec sub-egress cat /app/data/setup-code` 获取一次性配对码。有效期 15 分钟，过期后在未初始化状态下重启服务获取新码。不要把配对码发到聊天或日志。容器以普通用户运行，命名卷 `sub-egress-data` 持久化 `/app/data`；不要用 `down -v` 升级。
+
+**Mac Apple Silicon**：在终端进入下载目录，核对 `shasum -a 256 -c sub-egress-darwin-arm64.sha256`，按需 `chmod +x sub-egress-darwin-arm64`，运行 `./sub-egress-darwin-arm64`。自动打开浏览器，首次设置无需手填配对码。使用 `--no-open` 可手动访问上述地址，从 `~/Library/Application Support/Sub-Egress/setup-code` 读取配对码。可用 `DATA_DIR` 指向独立绝对路径，`PORT` 更改本机端口。关闭网页不会退出服务，在终端按 Ctrl+C 停止。当前是命令行程序，不是经过开发者公证的 App。
+
+创建管理员 → 添加个人订阅源 → 检查并保存 → 设备订阅 → 选择客户端并复制链接。手机上的 `127.0.0.1` 不指向电脑。跨设备请在设备订阅中选择指定网卡和独立端口，或使用已有 HTTPS 反代。分享端口只提供 `GET/HEAD /c/:token`，不提供管理页面。Docker 网卡属于容器网络，需另行映射分享端口并设置可达的外部 HTTPS 地址。公网不要直接暴露管理端口或明文令牌。分享给他人请创建单独成员并授权来源。
+
+SQLite 仅适用于单实例本地文件系统。停服后备份整个数据目录（含 `provider`、数据库及可能的 WAL 文件），在独立目录恢复验证后再替换。不要在线复制单个主文件或使用网络共享盘。2.0 无法直接读取 SQLite。已记录的数据库类型不允许静默切换；如果整个目录和配置都丢失，则无法区分新装和旧部署。
+
 ## 开发和测试
+
+**只调 Web UI**：`bun install --frozen-lockfile` 后运行 `bun run dev:ui`，访问 `http://127.0.0.1:5173`。自动启动 API 和 Vite，使用 `data/dev-ui/` 示例库，修改 Vue/CSS 即时生效，无需 PG、Docker 或重编二进制。开发入口免密，禁止对外暴露。正式首装请另用空 `DATA_DIR` 验证。
 
 使用 Bun 1.5.0（可通过 `mise install` 安装项目指定版本）和 PostgreSQL 18。在 `127.0.0.1:15432` 提供独立开发库 `sub_egress_dev`，同名角色需要创建 Schema 的权限。通过环境变量 `SUB_EGRESS_DEV_PASSWORD` 提供密码，不要连接生产库。
 
@@ -15,9 +27,9 @@ bun run dev
 
 访问 `http://127.0.0.1:8100`。开发入口只监听回环地址，在空的 `sandbox` Schema 中创建示例账号和节点，默认免密进入。不要将开发入口放在公网反向代理后。测试使用独立的临时 Schema。
 
-## 生产运行
+## 现有 PostgreSQL 部署
 
-生产入口为 `apps/api/src/production.ts`。需要独立的 PostgreSQL 数据库，且必须已有账号；服务不会自动创建生产管理员。迁移前先阅读[数据库和运行说明](docs/typescript/README.md)。不要把旧库直接用作新版数据库。
+保留现有 `DATABASE_URL`、HTTPS `PUBLIC_ORIGIN` 和凭据，不迁库、不重发订阅链接。建议显式设置 `DB_PROVIDER=postgres` 防止部署环境配置丢失。PG 必须已有账号，不开放首管理员创建。PG 连接失败不会回落到 SQLite。2.0 以前的旧库请先阅读[数据库和运行说明](docs/typescript/README.md)。
 
 1. 以 `.env.example` 为模板在本地创建 `.env`，设置 `DATABASE_URL` 和不带末尾斜杠的 `PUBLIC_ORIGIN`。后者必须是 HTTPS 地址。
 2. 运行 `docker compose up -d --build`。默认绑定 `127.0.0.1:8000`，通过 `GET /health` 检查数据库连接。
@@ -27,9 +39,9 @@ Kubernetes 部署示例见 [k8s/deployment.yaml](k8s/deployment.yaml)。将镜�
 
 ## 单文件交付（可选）
 
-使用 Bun 1.5.0 在目标系统和架构执行 `bun install --frozen-lockfile`、`bun run build:aot`，得到 `dist/sub-egress`。它内嵌 Vue 静态资源，无需在目标机器安装 Bun 或复制源码。通过进程环境注入上述生产配置，执行 `./sub-egress`；不自动读取 `.env`，仍需已初始化的 PostgreSQL。Linux 产物面向 glibc 系统。
+在 Mac arm64 使用 Bun 1.5.0 执行 `bun install --frozen-lockfile`、`bun run build:aot`，得到 `dist/sub-egress`，再用 `bun run check:sqlite` 验证首装和重启。程序内嵌 Vue 和 SQLite，无需另装 Bun 或复制源码。使用 PG 时通过进程环境传入配置。
 
-GitHub 的 `Standalone binaries` 工作流可手动构建，也会在发布 Release 后附加 Linux AMD64、Linux ARM64、macOS ARM64 产物及 SHA-256 校验文件。下载后按需执行 `chmod +x`。AOT 属于实验能力，Docker 始终直接运行源码，不依赖该工作流。
+GitHub 的 `Standalone binaries` 工作流可手动构建，发布 Release 后仅附加 macOS ARM64 产物及 SHA-256 校验文件。AOT 属于实验能力，Docker 始终直接运行源码，不依赖该工作流。
 
 ## 代码导航
 

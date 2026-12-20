@@ -11,10 +11,12 @@ import {
 import { resources } from "./resources";
 import { evaluateRoute } from "./routing";
 import { bodyLimit } from "hono/body-limit";
-import { eq, and } from "drizzle-orm";
 import {
-  users,
-  globals,
+  accounts,
+  addAccount,
+  updateAccount,
+  platformRows,
+  setPlatform,
   visible,
   token,
   defaults,
@@ -30,36 +32,43 @@ import {
 import { subscriptionOptions } from "@egress/core";
 import { defaultGroups } from "@egress/contracts";
 import { build, compile, RULES } from "@egress/builders";
+import type { sharing } from "./sharing";
 
 export function createApp(
   db: DB,
   localUser?: number,
-  options: AuthConfig = { origin: "http://127.0.0.1:8100" },
+  options: AuthConfig & { sharing?: ReturnType<typeof sharing> } = {
+    origin: "http://127.0.0.1:8100",
+  },
 ) {
   const app = new Hono<Environment>();
   app.get("/health", async (context) => {
-    await db.select({ id: globals.id }).from(globals);
+    await platformRows(db);
     return context.json({ status: "ok" });
   });
-  app.get("/api/version", (context) => context.json({ version: "2.0.0" }));
+  app.get("/api/version", (context) => context.json({ version: "2.1.0" }));
   app.onError((_, c) => c.json({ error: "请求处理失败" }, 500));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
     c.header("Referrer-Policy", "no-referrer");
     await next();
   });
+  app.route("/", subscriptions(db, options.origin));
+  return management(app, db, localUser, options);
+}
+
+export function subscriptions(db: DB, origin: string) {
+  const app = new Hono();
+  app.onError((_, context) => context.text("Unavailable", 503));
   app.get("/c/:token", async (c) => {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(
-        and(
-          eq(users.token, c.req.param("token").trim()),
-          eq(users.active, true),
-        ),
-      );
+    c.header("Cache-Control", "private, no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    const [user] = await accounts(db, {
+      token: c.req.param("token").trim(),
+      active: true,
+    });
     if (!user) return c.text("Forbidden", 403);
-    const [global] = await db.select().from(globals);
+    const [global] = await platformRows(db);
     if (!global) return c.text("Unavailable", 503);
     const options = subscriptionOptions(
       c.req.query(),
@@ -103,7 +112,7 @@ export function createApp(
       "base64:" + Buffer.from(title).toString("base64"),
     );
     c.header("profile-update-interval", String(global.value.interval * 3600));
-    c.header("profile-web-page-url", new URL(c.req.url).origin + "/");
+    c.header("profile-web-page-url", origin + "/");
     const total = sources.reduce((n, s) => n + (s.quota?.total ?? 0), 0);
     if (total) {
       const used = sources.reduce((n, s) => n + (s.quota?.used ?? 0), 0);
@@ -119,12 +128,35 @@ export function createApp(
       "content-type": output.type + "; charset=utf-8",
     });
   });
+  return app;
+}
+function management(
+  app: Hono<Environment>,
+  db: DB,
+  localUser: number | undefined,
+  options: AuthConfig & { sharing?: ReturnType<typeof sharing> },
+) {
   app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
   auth(app, db, { ...options, localUser });
   resources(app, db);
+  const share = options.sharing;
+  if (share) {
+    app.get("/api/admin/sharing", (context) => context.json(share.status()));
+    app.put("/api/admin/sharing", async (context) => {
+      try {
+        share.configure(await context.req.json());
+        return context.json(share.status());
+      } catch {
+        return context.text(
+          "无法更改分享，请检查网卡、端口、HTTPS 源站和目录权限",
+          400,
+        );
+      }
+    });
+  }
   app.get("/api/routing", async (context) => {
     const account = context.get("account");
-    const [global] = await db.select().from(globals);
+    const [global] = await platformRows(db);
     if (!global) return context.text("平台设置不可用", 503);
     const inputs = [global.value.native, account.settings.native]
       .filter(Boolean)
@@ -172,7 +204,7 @@ export function createApp(
     const query = context.req.query("query")?.trim();
     if (!query) return context.text("请输入域名、网址或 IP", 400);
     const account = context.get("account");
-    const [global] = await db.select().from(globals);
+    const [global] = await platformRows(db);
     if (!global) return context.text("平台设置不可用", 503);
     const sources = (await visible(db, account.id)).filter(
       (source) => source.enabled,
@@ -194,25 +226,18 @@ export function createApp(
   app.get("/api/workspace", async (c) => {
     const me = c.get("account");
     const sources = await visible(db, me.id, true, me.role === "admin");
-    const memberRows =
-      me.role === "admin"
-        ? await db
-            .select({
-              id: users.id,
-              username: users.username,
-              active: users.active,
-              created: users.created,
-              role: users.role,
-              token: users.token,
-            })
-            .from(users)
-            .orderBy(users.id)
-        : [];
-    const members = memberRows.map(({ token, ...member }) => ({
-      ...member,
-      tokenSuffix: token.slice(-4),
-    }));
-    const [global] = await db.select().from(globals);
+    const memberRows = me.role === "admin" ? await accounts(db, {}) : [];
+    const members = memberRows.map(
+      ({ token, id, username, active, created, role }) => ({
+        id,
+        username,
+        active,
+        created,
+        role,
+        tokenSuffix: token.slice(-4),
+      }),
+    );
+    const [global] = await platformRows(db);
     return c.json(
       workspace.parse({
         me,
@@ -258,49 +283,41 @@ export function createApp(
     );
   });
   app.get("/api/link", (c) =>
-    c.json({ path: "/c/" + encodeURIComponent(c.get("account").token) }),
+    c.json({
+      path: "/c/" + encodeURIComponent(c.get("account").token),
+      origin: share?.origin(),
+      configurable: !!share,
+    }),
   );
   app.post("/api/rotate", async (c) => {
-    await db
-      .update(users)
-      .set({ token: token() })
-      .where(eq(users.id, c.get("account").id));
+    await updateAccount(db, c.get("account").id, { token: token() });
     return c.json({ ok: true });
   });
   app.put("/api/settings", async (c) => {
     const data = settings.safeParse(await c.req.json().catch(() => null));
     if (!data.success) return c.text("设置格式错误", 400);
-    await db
-      .update(users)
-      .set({ settings: data.data })
-      .where(eq(users.id, c.get("account").id));
+    await updateAccount(db, c.get("account").id, { settings: data.data });
     return c.json({ ok: true });
   });
   app.put("/api/admin/platform", async (c) => {
     const data = platform.safeParse(await c.req.json().catch(() => null));
     if (!data.success) return c.text("设置格式错误", 400);
-    await db.update(globals).set({ value: data.data }).where(eq(globals.id, 1));
+    await setPlatform(db, data.data);
     return c.json({ ok: true });
   });
   app.post("/api/admin/users", async (c) => {
-    const parsed = newMember
-      .required()
-      .safeParse(await c.req.json().catch(() => null));
+    const parsed = newMember.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text("用户名格式错误", 400);
     const generated = parsed.data.password
       ? undefined
       : randomBytes(15).toString("base64url");
     const password = parsed.data.password ?? generated;
-    const rows = await db
-      .insert(users)
-      .values({
-        ...parsed.data,
-        password: await hashPassword(password!),
-        settings: defaults,
-        token: token(),
-      })
-      .onConflictDoNothing()
-      .returning();
+    const rows = await addAccount(db, {
+      ...parsed.data,
+      password: await hashPassword(password!),
+      settings: defaults,
+      token: token(),
+    });
     return rows.length
       ? c.json({
           ok: true,
@@ -312,12 +329,9 @@ export function createApp(
   app.get("/api/admin/users/:id/token", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isSafeInteger(id)) return c.text("用户不存在", 404);
-    const [account] = await db
-      .select({ token: users.token })
-      .from(users)
-      .where(eq(users.id, id));
+    const [account] = await accounts(db, { id });
     return account
-      ? c.json({ token: account.token })
+      ? c.json({ token: account.token, origin: share?.origin() })
       : c.text("用户不存在", 404);
   });
   app.put("/api/admin/users/:id", async (c) => {
@@ -329,11 +343,7 @@ export function createApp(
       id === c.get("account").id
     )
       return c.text("无法更改此账号", 400);
-    const rows = await db
-      .update(users)
-      .set({ active: data.data.enabled })
-      .where(eq(users.id, id))
-      .returning();
+    const rows = await updateAccount(db, id, { active: data.data.enabled });
     if (rows.length && !data.data.enabled) await revoke(db, id);
     return rows.length ? c.json({ ok: true }) : c.text("用户不存在", 404);
   });

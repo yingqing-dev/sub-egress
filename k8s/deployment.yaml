@@ -15,10 +15,13 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: sub-egress-v2
-          image: sub-egress:2.0.0
+          image: sub-egress:2.1.0
           ports:
             - name: http
               containerPort: 8000
+          env:
+            - name: DB_PROVIDER
+              value: postgres
           envFrom:
             - secretRef:
                 name: sub-egress-config

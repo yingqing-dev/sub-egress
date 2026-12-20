@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { SwitchRoot, SwitchThumb } from "reka-ui";
 import {
   AlertCircle,
@@ -39,6 +40,12 @@ const search = ref(""),
   probe = ref<{ ok: boolean; text: string }>();
 const notice = ref<{ kind: "success" | "error" | "info"; text: string }>();
 const syncingAll = ref(false);
+const added = ref(false);
+const router = useRouter();
+if (!props.shared && useRoute().query.add === "1") {
+  edit();
+  void router.replace("/sources");
+}
 
 const scoped = computed(() =>
   props.model.sources.filter((source) => !props.shared || source.shared),
@@ -154,6 +161,7 @@ async function mutate(
   error.value = "";
   try {
     await save.mutateAsync({ path, data, method });
+    added.value = path === "sources" && method === "POST" && !props.shared;
     show.value = false;
     confirm.value = false;
     content.value = "";
@@ -167,18 +175,26 @@ async function mutate(
   }
 }
 async function preview() {
-  if (!content.value.trim()) return;
+  if (!content.value.trim() || pending.value) return;
   pending.value = "probe";
   probe.value = undefined;
   try {
     const result = z
-      .object({ count: z.number(), types: z.array(z.string()) })
+      .object({
+        count: z.number(),
+        types: z.array(z.string()),
+        quota: z.object({ used: z.number(), total: z.number() }).nullable(),
+      })
       .parse(
         await request("sources/probe", "POST", { content: content.value }),
       );
     probe.value = {
       ok: true,
-      text: `${result.count} 个节点 · ${result.types.join(" / ")}`,
+      text:
+        `${result.count} 个节点 · ${result.types.join(" / ")}` +
+        (result.quota?.total
+          ? ` · 已用 ${(result.quota.used / 2 ** 30).toFixed(2)} / ${(result.quota.total / 2 ** 30).toFixed(2)} GiB`
+          : ""),
     };
   } catch (failure) {
     probe.value = {
@@ -218,6 +234,7 @@ async function refreshAll() {
   }
 }
 function submit() {
+  if (pending.value) return;
   const label = name.value.trim();
   if (!label) {
     error.value = "请输入订阅源名称";
@@ -320,6 +337,9 @@ function remove() {
       <CheckCircle2 v-if="notice.kind === 'success'" /><AlertCircle v-else />{{
         notice.text
       }}
+      <RouterLink v-if="added && notice.kind === 'success'" to="/devices"
+        >生成设备订阅 →</RouterLink
+      >
     </p>
 
     <section>
@@ -560,14 +580,14 @@ function remove() {
             "
           ></textarea>
           <small class="hint"
-            >多个 HTTPS 地址可分行填写；内容只保存到开发数据库。</small
+            >多个 HTTPS 地址可分行填写。请勿向他人透露订阅内容。</small
           >
         </label>
         <div class="probeRow">
           <button
             type="button"
             class="uiBtn"
-            :disabled="!content.trim() || pending === 'probe'"
+            :disabled="!content.trim() || !!pending"
             @click="preview"
           >
             <RefreshCw v-if="pending === 'probe'" class="spin" /><CheckCircle2
@@ -641,7 +661,7 @@ function remove() {
       size="sm"
     >
       <p class="notice error">
-        <AlertCircle />节点配置会从订阅中移除，历史记录仍保留在开发数据库。
+        <AlertCircle />节点配置会从订阅中移除，历史记录仍保留在数据库。
       </p>
       <p v-if="error" role="alert">{{ error }}</p>
       <template #footer>

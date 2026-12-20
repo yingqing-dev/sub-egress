@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-20
+
+- Mac arm64 单文件和 Docker 新装默认使用 Bun SQLite，首次通过一次性配对创建管理员；原 PostgreSQL 账号、令牌和 HTTPS 反代配置继续使用，不自动搬库。
+- 新增首个来源引导、设备链接手动复制、成员订阅链接与独立分享端口。默认只在本机管理。
+- `bun run dev:ui` 使用隔离的 SQLite 示例库和 Vue 热更新；保留 PostgreSQL 沙箱。独立程序只交付 Mac arm64，Docker 仍运行源码。
+
 ## [2.0.0] - 2026-12-20
 ### Changed
 - 改为 TypeScript 工作区，采用 Hono、Vue 和 PostgreSQL，统一构建、测试和部署入口。

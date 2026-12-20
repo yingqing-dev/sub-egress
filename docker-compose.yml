@@ -4,9 +4,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"
+    volumes:
+      - sub-egress-data:/app/data
     environment:
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the HTTPS origin}
-      DATABASE_URL: ${DATABASE_URL:?Set the initialized PostgreSQL database URL}
+      PORT: ${PORT:-8000}
+      PUBLIC_ORIGIN:
+      DATABASE_URL:
+      DB_PROVIDER:
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
@@ -19,3 +23,5 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+volumes:
+  sub-egress-data:

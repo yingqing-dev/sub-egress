@@ -10,7 +10,9 @@ import {
   primaryKey,
   timestamp,
 } from "drizzle-orm/pg-core";
-import { eq, sql, and, or, isNull } from "drizzle-orm";
+import { eq, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
+import * as lite from "./sqlite";
+export { openSQLite } from "./sqlite";
 import { randomBytes } from "node:crypto";
 import type { Workspace, ProxyConfig } from "@egress/contracts";
 const jsonb = customType<{ data: unknown }>({
@@ -110,8 +112,9 @@ export async function openPostgres(config: SQL.PostgresOrMySQLOptions) {
     throw error;
   }
 }
-export type DB = ReturnType<typeof postgres>;
-async function initialize(db: DB) {
+export type Postgres = ReturnType<typeof postgres>;
+export type DB = Postgres | ReturnType<typeof lite.openSQLite>["db"];
+async function initialize(db: Postgres) {
   await db
     .insert(globals)
     .values({
@@ -121,6 +124,30 @@ async function initialize(db: DB) {
     .onConflictDoNothing();
 }
 export function visible(db: DB, id: number, management = false, admin = false) {
+  if ("sqlite" in db) {
+    const source = lite.feeds;
+    const contains = (column: typeof source.grants | typeof source.disabled) =>
+      sql`exists (select 1 from json_each(${column}) where type='integer' and value=${id})`;
+    return db
+      .select()
+      .from(source)
+      .where(
+        and(
+          isNull(source.removed),
+          or(
+            eq(source.owner, id),
+            and(
+              isNull(source.owner),
+              management && admin
+                ? undefined
+                : or(isNull(source.grants), contains(source.grants)),
+              management ? undefined : sql`not ${contains(source.disabled)}`,
+            ),
+          ),
+        ),
+      )
+      .orderBy(source.id);
+  }
   return db
     .select()
     .from(feeds)
@@ -147,31 +174,277 @@ export function visible(db: DB, id: number, management = false, admin = false) {
     .orderBy(feeds.id);
 }
 export async function seed(db: DB) {
+  const members = ["admin", "lin", "alex", "river"].map((username, i) => ({
+    username,
+    role: i ? "user" : "admin",
+    active: i !== 3,
+    token: token(),
+    settings: defaults,
+  }));
+  const sources = ["东京", "新加坡", "香港"].map((city, i) => ({
+    name: city + " · 本地示例",
+    premium: i === 0,
+    proxies: [
+      {
+        name: city,
+        type: "trojan",
+        server: "edge" + i + ".invalid",
+        port: 443,
+        password: token(),
+      },
+    ],
+  }));
+  if ("sqlite" in db) {
+    db.transaction(
+      (tx) => {
+        if (tx.select({ id: lite.users.id }).from(lite.users).limit(1).get())
+          return;
+        tx.insert(lite.users).values(members).run();
+        tx.insert(lite.feeds).values(sources).run();
+        tx.run(sql`UPDATE installation SET initialized=1 WHERE id=1`);
+      },
+      { behavior: "immediate" },
+    );
+    return;
+  }
   await db.transaction(async (tx) => {
     if ((await tx.select({ id: users.id }).from(users).limit(1)).length) return;
-    await tx.insert(users).values(
-      ["admin", "lin", "alex", "river"].map((username, i) => ({
-        username,
-        role: i ? "user" : "admin",
-        active: i !== 3,
-        token: token(),
-        settings: defaults,
-      })),
+    await tx.insert(users).values(members);
+    await tx.insert(feeds).values(sources);
+  });
+}
+
+export type Account = typeof users.$inferSelect;
+type Credential = typeof credentials.$inferSelect;
+export type Feed = typeof feeds.$inferSelect;
+export function accounts(
+  db: DB,
+  filter: Partial<Pick<Account, "id" | "active" | "username" | "token">>,
+) {
+  const table = "sqlite" in db ? lite.users : users;
+  const where = and(
+    filter.id === undefined ? undefined : eq(table.id, filter.id),
+    filter.active === undefined ? undefined : eq(table.active, filter.active),
+    filter.username === undefined
+      ? undefined
+      : eq(table.username, filter.username),
+    filter.token === undefined ? undefined : eq(table.token, filter.token),
+  );
+  return "sqlite" in db
+    ? db.select().from(lite.users).where(where).orderBy(lite.users.id)
+    : db.select().from(users).where(where).orderBy(users.id);
+}
+export function addAccount(db: DB, account: typeof users.$inferInsert) {
+  return "sqlite" in db
+    ? db.insert(lite.users).values(account).onConflictDoNothing().returning()
+    : db.insert(users).values(account).onConflictDoNothing().returning();
+}
+export function updateAccount(db: DB, id: number, changes: Partial<Account>) {
+  return "sqlite" in db
+    ? db
+        .update(lite.users)
+        .set(changes)
+        .where(eq(lite.users.id, id))
+        .returning()
+    : db.update(users).set(changes).where(eq(users.id, id)).returning();
+}
+export function platformRows(db: DB) {
+  return "sqlite" in db
+    ? db.select().from(lite.globals)
+    : db.select().from(globals);
+}
+export function setPlatform(db: DB, value: Workspace["platform"]) {
+  return "sqlite" in db
+    ? db.update(lite.globals).set({ value }).where(eq(lite.globals.id, 1))
+    : db.update(globals).set({ value }).where(eq(globals.id, 1));
+}
+export function addFeed(db: DB, source: typeof feeds.$inferInsert) {
+  return "sqlite" in db
+    ? db.insert(lite.feeds).values(source).returning()
+    : db.insert(feeds).values(source).returning();
+}
+export function currentFeeds(db: DB, id?: number) {
+  const table = "sqlite" in db ? lite.feeds : feeds;
+  const where = and(
+    isNull(table.removed),
+    id === undefined ? eq(table.enabled, true) : eq(table.id, id),
+  );
+  return "sqlite" in db
+    ? db.select().from(lite.feeds).where(where)
+    : db.select().from(feeds).where(where);
+}
+export function changeFeed(
+  db: DB,
+  source: Feed,
+  changes: Partial<Feed>,
+  latency?: Feed["latency"],
+) {
+  const table = "sqlite" in db ? lite.feeds : feeds;
+  const where = and(
+    eq(table.id, source.id),
+    eq(table.revision, source.revision),
+    isNull(table.removed),
+  );
+  return "sqlite" in db
+    ? db
+        .update(lite.feeds)
+        .set(
+          latency
+            ? {
+                latency: sql`json_patch(${lite.feeds.latency}, ${JSON.stringify(latency)})`,
+              }
+            : changes,
+        )
+        .where(where)
+        .returning({ id: lite.feeds.id })
+    : db
+        .update(feeds)
+        .set(
+          latency
+            ? {
+                latency: sql`${feeds.latency} || ${JSON.stringify(latency)}::text::jsonb`,
+              }
+            : changes,
+        )
+        .where(where)
+        .returning({ id: feeds.id });
+}
+
+type KeyFilter = {
+  owner?: number;
+  kinds?: string[];
+  key?: string;
+  valid?: boolean;
+};
+function keyCondition(
+  table: typeof credentials | typeof lite.credentials,
+  filter: KeyFilter,
+) {
+  return and(
+    filter.owner === undefined ? undefined : eq(table.owner, filter.owner),
+    filter.kinds ? inArray(table.kind, filter.kinds) : undefined,
+    filter.key === undefined ? undefined : eq(table.key, filter.key),
+    filter.valid
+      ? or(isNull(table.expires), gt(table.expires, new Date()))
+      : undefined,
+  );
+}
+export function keysFor(db: DB, filter: KeyFilter) {
+  return "sqlite" in db
+    ? db
+        .select()
+        .from(lite.credentials)
+        .where(keyCondition(lite.credentials, filter))
+    : db.select().from(credentials).where(keyCondition(credentials, filter));
+}
+export function addKey(db: DB, key: typeof credentials.$inferInsert) {
+  return "sqlite" in db
+    ? db.insert(lite.credentials).values(key)
+    : db.insert(credentials).values(key);
+}
+export function updateKey(
+  db: DB,
+  id: number,
+  changes: Partial<Credential>,
+  counter?: number,
+) {
+  const table = "sqlite" in db ? lite.credentials : credentials;
+  const where = and(
+    eq(table.id, id),
+    counter === undefined ? undefined : eq(table.counter, counter),
+  );
+  return "sqlite" in db
+    ? db
+        .update(lite.credentials)
+        .set(changes)
+        .where(where)
+        .returning({ id: lite.credentials.id })
+    : db
+        .update(credentials)
+        .set(changes)
+        .where(where)
+        .returning({ id: credentials.id });
+}
+export function revokeKeys(
+  db: DB,
+  filter: { owner: number; kinds: string[] } | { key: string; kinds: string[] },
+) {
+  return "sqlite" in db
+    ? db.delete(lite.credentials).where(keyCondition(lite.credentials, filter))
+    : db.delete(credentials).where(keyCondition(credentials, filter));
+}
+export async function resetPassword(db: DB, id: number, password: string) {
+  const filter = { owner: id, kinds: ["session"] };
+  if ("sqlite" in db) {
+    db.transaction(
+      (tx) => {
+        tx.update(lite.users)
+          .set({ password })
+          .where(eq(lite.users.id, id))
+          .run();
+        tx.delete(lite.credentials)
+          .where(keyCondition(lite.credentials, filter))
+          .run();
+      },
+      { behavior: "immediate" },
     );
-    await tx.insert(feeds).values(
-      ["东京", "新加坡", "香港"].map((city, i) => ({
-        name: city + " · 本地示例",
-        premium: i === 0,
-        proxies: [
-          {
-            name: city,
-            type: "trojan",
-            server: "edge" + i + ".invalid",
-            port: 443,
-            password: token(),
-          },
-        ],
-      })),
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ password }).where(eq(users.id, id));
+    await tx.delete(credentials).where(keyCondition(credentials, filter));
+  });
+}
+export const securityKinds = ["passkey", "oidc", "github", "api"];
+export async function removeKey(db: DB, owner: number, id: number) {
+  const filter = { owner, kinds: securityKinds };
+  function allowed(account: Account | undefined, keys: Credential[]) {
+    const target = keys.find((key) => key.id === id);
+    return (
+      account &&
+      target &&
+      (target.kind === "api" ||
+        account.password ||
+        keys.some((key) => key.kind !== "api" && key.id !== id))
     );
+  }
+  if ("sqlite" in db)
+    return db.transaction(
+      (tx) => {
+        const account = tx
+          .select()
+          .from(lite.users)
+          .where(eq(lite.users.id, owner))
+          .get();
+        const keys = tx
+          .select()
+          .from(lite.credentials)
+          .where(keyCondition(lite.credentials, filter))
+          .all();
+        if (!allowed(account, keys)) return false;
+        tx.delete(lite.credentials)
+          .where(
+            and(eq(lite.credentials.id, id), eq(lite.credentials.owner, owner)),
+          )
+          .run();
+        return true;
+      },
+      { behavior: "immediate" },
+    );
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .select()
+      .from(users)
+      .where(eq(users.id, owner))
+      .for("update");
+    const keys = await tx
+      .select()
+      .from(credentials)
+      .where(keyCondition(credentials, filter));
+    if (!allowed(account, keys)) return false;
+    await tx
+      .delete(credentials)
+      .where(and(eq(credentials.id, id), eq(credentials.owner, owner)));
+    return true;
   });
 }

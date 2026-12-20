@@ -130,14 +130,21 @@ async function copyGenerated() {
 }
 async function copyMemberToken(member: Member) {
   try {
-    const { token } = z
-      .object({ token: z.string() })
+    const { token, origin } = z
+      .object({ token: z.string(), origin: z.string().optional() })
       .parse(await request("admin/users/" + member.id + "/token"));
-    await navigator.clipboard.writeText(token);
+    await navigator.clipboard.writeText(
+      new URL("/c/" + encodeURIComponent(token), origin ?? location.origin)
+        .href,
+    );
     tokenCopied.value = member.id;
     notice.value = {
       kind: "success",
-      text: `已复制 ${member.username} 的订阅令牌。`,
+      text:
+        `已复制 ${member.username} 的订阅链接。` +
+        (!origin && location.hostname === "127.0.0.1"
+          ? "当前仅限本机，请在设备订阅中开启跨设备分享。"
+          : ""),
     };
     window.setTimeout(() => {
       if (tokenCopied.value === member.id) tokenCopied.value = 0;
@@ -189,6 +196,9 @@ async function setEnabled(member: Member, enabled: boolean) {
 
 <template>
   <div class="pageStack">
+    <p class="notice info">
+      为他人创建成员后，在共享数据源中授权，再复制该成员的订阅链接。不要分享管理员令牌。
+    </p>
     <div class="summaryGrid">
       <div class="summaryCard">
         <span class="summaryIcon"><Users /></span>
@@ -319,9 +329,9 @@ async function setEnabled(member: Member, enabled: boolean) {
                   <code>•••• {{ member.tokenSuffix }}</code>
                   <button
                     class="iconBtn"
-                    :aria-label="'复制 ' + member.username + ' 的订阅令牌'"
+                    :aria-label="'复制 ' + member.username + ' 的订阅链接'"
                     :title="
-                      tokenCopied === member.id ? '已复制' : '复制完整令牌'
+                      tokenCopied === member.id ? '已复制' : '复制成员订阅链接'
                     "
                     @click="copyMemberToken(member)"
                   >

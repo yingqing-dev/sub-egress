@@ -10,6 +10,7 @@ import "./manage.css";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: "/setup", name: "首次设置", component: Page },
     ...pages.map(([path, name]) => ({ path, name, component: Page })),
     ...securityTabs.slice(1).map(([slug, name]) => ({
       path: "/security/" + slug,

@@ -7,7 +7,7 @@ import {
   feeds,
   defaults,
   globals,
-  type DB,
+  type Postgres,
 } from "./index";
 import { groups, platform, type Rule } from "@egress/contracts";
 const id = z.number().int().positive();
@@ -197,7 +197,7 @@ function identityName(
   return (provider === "github" ? "GitHub" : "OIDC") + " · " + String(label);
 }
 // Input must come from a single consistent snapshot. Never merge with demo accounts.
-export async function importSnapshot(db: DB, input: unknown) {
+export async function importSnapshot(db: Postgres, input: unknown) {
   const data = snapshot.parse(input);
   const values = Object.fromEntries(data.settings.map((s) => [s.key, s.value]));
   await db.transaction(async (tx) => {

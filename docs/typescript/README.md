@@ -8,13 +8,14 @@ bun run build
 bun run dev
 ```
 
-使用 Bun 1.5.0。新版入口为 http://127.0.0.1:8100。修改前端后执行 `bun run build`，修改后端后重启本地进程。`bun run test` 使用开发库内独立的临时 PostgreSQL Schema，结束后清理。
+使用 Bun 1.5.0。`bun run dev:ui` 启动 SQLite 开发沙箱和 Vite 热更新（http://127.0.0.1:5173），后端为回环 8100。`bun run dev` 保留 PG 沙箱与已构建页面（http://127.0.0.1:8100），两个入口不要同时运行。修改后端后重启本地进程。`bun run test` 对真实 SQLite 文件和独立的临时 PostgreSQL Schema 验证共享业务契约。
 
 ## 生产运行
 
 根 `Dockerfile` 从源码构建前端，由 Bun 直接执行 `apps/api/src/production.ts`，监听 `8000`。生产环境不使用 `bun run dev`，不创建演示账号，也不读取本地开发凭据。
 
-- `PUBLIC_ORIGIN` 必须为不带末尾斜杠的 HTTPS 源站地址。反向代理保留原 Host、路径与查询参数，并禁用含订阅令牌的访问日志。`/health` 检查数据库连接。
+- 新装 Mac 和 Docker 未提供数据库配置时默认 SQLite，详见[快速开始、分享和备份](../../README.md)。`bun run build:aot` 后可用 `DATA_DIR="$(mktemp -d)" PORT=8200 ./dist/sub-egress` 模拟全新安装，不要指向开发沙箱。首建成功后默认关闭注册。
+- 以下为 PostgreSQL 路径：`PUBLIC_ORIGIN` 必须为不带末尾斜杠的 HTTPS 源站地址。反向代理保留原 Host、路径与查询参数，并禁用含订阅令牌的访问日志。`/health` 检查数据库连接。
 - `DATABASE_URL` 指向独立的 PostgreSQL 数据库，启动前用 `importSnapshot` 导入一致性快照。原库与新库不双写，切换前需核对用户、授权、令牌和订阅配置的增量变化。
 - 沿用 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`，回调路径为 `/api/auth/{oidc|github}/callback`。可选 `GITHUB_PROXY` 和 `SUBSCRIPTION_SYNC_PROXY`。通过部署平台注入凭据，不写入镜像。
 - `PREVIEW=1` 仅关闭定时任务，不禁止写入。正式接管前移除此变量。新旧服务的浏览器会话不共享，管理后台需要重新登录，设备订阅不依赖浏览器会话。

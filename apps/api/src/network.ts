@@ -131,7 +131,7 @@ export async function load(content: string, fetchSource = download) {
     used = (fields.upload ?? 0) + (fields.download ?? 0);
     if (fields.expire) expire = fields.expire;
   }
-  if (!nodes.size) throw Error();
+  if (!nodes.size) throw Error("NO_USABLE_NODES");
   return {
     urls,
     proxies: [...nodes.values()],

@@ -34,3 +34,6 @@ jobs:
       - run: bun run test
         env:
           SUB_EGRESS_DEV_PASSWORD: ci-ephemeral-only
+      - run: bun test --aot ./apps ./packages
+        env:
+          SUB_EGRESS_DEV_PASSWORD: ci-ephemeral-only

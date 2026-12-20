@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { SwitchRoot, SwitchThumb } from "reka-ui";
 import {
@@ -92,6 +92,61 @@ const title = ref(props.model.settings.title),
   scheme = ref(false);
 const presets = ref<Preset[]>(readPresets());
 const notice = ref<{ kind: "success" | "error" | "info"; text: string }>();
+const base = ref(location.origin);
+const local = computed(() => new URL(base.value).hostname === "127.0.0.1");
+const addresses = ref<string[]>([]);
+const sharing = ref({ host: "127.0.0.1", port: 8001, external: "" });
+const active = ref(false);
+const linkSchema = z.object({
+  path: z.string(),
+  origin: z.string().optional(),
+  configurable: z.boolean().optional(),
+});
+async function configure(update?: boolean) {
+  busy.value = true;
+  try {
+    if (update === undefined) {
+      const result = linkSchema.parse(await request("link"));
+      base.value = result.origin ?? location.origin;
+      if (!result.configurable || props.model.me.role !== "admin") return;
+    }
+    const result = z
+      .object({
+        addresses: z.array(z.string()),
+        origin: z.string().optional(),
+        failure: z.string(),
+        settings: z
+          .object({ host: z.string(), port: z.number(), external: z.string() })
+          .optional(),
+      })
+      .parse(
+        await request(
+          "admin/sharing",
+          update === undefined ? "GET" : "PUT",
+          update ? sharing.value : update === false ? null : undefined,
+        ),
+      );
+    addresses.value = result.addresses;
+    active.value = !!result.settings;
+    if (result.settings) sharing.value = result.settings;
+    base.value = result.origin ?? location.origin;
+    if (result.failure) message(result.failure, "error");
+    else if (update !== undefined)
+      message(
+        update
+          ? "分享已开启，请在目标设备验证连接。"
+          : "分享已关闭，原令牌未改变。",
+      );
+  } catch (error) {
+    message(
+      error instanceof Error ? error.message : "读取分享设置失败",
+      "error",
+    );
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(() => configure());
 const copied = ref(false),
   busy = ref(false),
   qrOpen = ref(false),
@@ -112,7 +167,7 @@ const targetFormat = computed(() =>
 );
 const summaryUrl = computed(
   () =>
-    `${location.origin}/c/••••••••••••••••?target=${targetFormat.value}&client=${client.value}` +
+    `${base.value}/c/••••••••••••••••?target=${targetFormat.value}&client=${client.value}` +
     (supportsTailscale.value && tailscale.value
       ? "&include_tailscale=true"
       : ""),
@@ -124,7 +179,8 @@ const currentMode = computed(() =>
       ? "Sing-box 一键导入"
       : "Clash 系一键导入",
 );
-watch([title, client, tailscale, hostname, scheme], () => {
+watch([title, client, tailscale, hostname, scheme, base], () => {
+  qrOpen.value = false;
   showFullUrl.value = false;
   revealedUrl.value = "";
 });
@@ -176,10 +232,13 @@ function validate() {
   return "";
 }
 async function makeLink() {
+  if (!props.model.nodes.length)
+    throw Error("请先添加并启用有可用节点的订阅源");
   const invalid = validate();
   if (invalid) throw Error(invalid);
-  const { path } = z.object({ path: z.string() }).parse(await request("link"));
-  const link = new URL(path, location.origin);
+  const { path, origin } = linkSchema.parse(await request("link"));
+  base.value = origin ?? location.origin;
+  const link = new URL(path, base.value);
   link.searchParams.set("target", targetFormat.value);
   link.searchParams.set("client", client.value);
   if (tailscale.value && supportsTailscale.value) {
@@ -212,7 +271,14 @@ async function copy(showQr = false) {
       qrOpen.value = true;
       return;
     }
-    await navigator.clipboard.writeText(link.delivery);
+    try {
+      await navigator.clipboard.writeText(link.delivery);
+    } catch {
+      revealedUrl.value = link.delivery;
+      showFullUrl.value = true;
+      message("剪贴板不可用，请在订阅入口手动复制完整链接。", "info");
+      return;
+    }
     copied.value = true;
     message(
       supportsScheme.value && scheme.value
@@ -312,10 +378,15 @@ async function toggleFullUrl() {
           <h2>生成订阅链接</h2>
           <p>选择客户端模板，配置端口与导入方式，生成当前账号的专属地址。</p>
         </div>
-        <span class="badge blue"><ShieldCheck />仅本机可用</span>
+        <span class="badge blue"
+          ><ShieldCheck />{{ local ? "仅本机可用" : "独立订阅地址" }}</span
+        >
       </div>
       <div class="deviceLayout">
         <form class="deviceForm" @submit.prevent="copy()">
+          <p v-if="!model.nodes.length" class="notice info">
+            尚无可用节点。<RouterLink to="/sources">管理订阅源 →</RouterLink>
+          </p>
           <fieldset class="clientPicker">
             <legend>客户端</legend>
             <div class="clientGrid">
@@ -348,39 +419,48 @@ async function toggleFullUrl() {
               placeholder="显示在客户端配置列表中的名称"
             />
           </label>
-          <div v-if="supportsTailscale" class="optionRow">
-            <span class="optionIcon"><RadioTower /></span>
-            <div>
-              <strong>包含内嵌 Tailscale 节点</strong>
-              <small>生成的配置会包含订阅源中的 Tailscale 通道。</small>
+          <details v-if="supportsTailscale || supportsScheme">
+            <summary>高级选项</summary>
+            <div v-if="supportsTailscale" class="optionRow">
+              <span class="optionIcon"><RadioTower /></span>
+              <div>
+                <strong>包含内嵌 Tailscale 节点</strong>
+                <small>生成的配置会包含订阅源中的 Tailscale 通道。</small>
+              </div>
+              <SwitchRoot
+                aria-label="包含内嵌 Tailscale 节点"
+                v-model="tailscale"
+                ><SwitchThumb
+              /></SwitchRoot>
             </div>
-            <SwitchRoot aria-label="包含内嵌 Tailscale 节点" v-model="tailscale"
-              ><SwitchThumb
-            /></SwitchRoot>
-          </div>
-          <label
-            v-if="supportsTailscale && tailscale"
-            class="field hostnameField"
-          >
-            <span>设备主机名 <small>可选</small></span>
-            <input
-              v-model="hostname"
-              pattern="[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?"
-              placeholder="例如：stash-ios"
-              autocomplete="off"
-            />
-            <small class="hint">留空沿用订阅源中的主机名或客户端默认值。</small>
-          </label>
-          <div v-if="supportsScheme" class="optionRow">
-            <span class="optionIcon"><Workflow /></span>
-            <div>
-              <strong>客户端一键导入格式</strong>
-              <small>复制后可唤起客户端导入，不一定直接展示纯订阅地址。</small>
+            <label
+              v-if="supportsTailscale && tailscale"
+              class="field hostnameField"
+            >
+              <span>设备主机名 <small>可选</small></span>
+              <input
+                v-model="hostname"
+                pattern="[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?"
+                placeholder="例如：stash-ios"
+                autocomplete="off"
+              />
+              <small class="hint"
+                >留空沿用订阅源中的主机名或客户端默认值。</small
+              >
+            </label>
+            <div v-if="supportsScheme" class="optionRow">
+              <span class="optionIcon"><Workflow /></span>
+              <div>
+                <strong>客户端一键导入格式</strong>
+                <small
+                  >复制后可唤起客户端导入，不一定直接展示纯订阅地址。</small
+                >
+              </div>
+              <SwitchRoot aria-label="客户端一键导入格式" v-model="scheme"
+                ><SwitchThumb
+              /></SwitchRoot>
             </div>
-            <SwitchRoot aria-label="客户端一键导入格式" v-model="scheme"
-              ><SwitchThumb
-            /></SwitchRoot>
-          </div>
+          </details>
           <div class="deviceActions">
             <button class="uiBtn primary" :disabled="busy">
               <CheckCircle2 v-if="copied" /><Copy v-else />{{
@@ -481,10 +561,61 @@ async function toggleFullUrl() {
           <p>
             <ShieldCheck />链接包含个人订阅令牌，仅用于当前账号，请勿公开分享。
           </p>
+          <p v-if="local">
+            手机上的 127.0.0.1
+            指向手机自己。跨设备使用需先开启分享，并确保设备能访问分享地址。
+          </p>
         </div>
       </div>
     </section>
 
+    <section v-if="addresses.length">
+      <details>
+        <summary>跨设备分享 · {{ active ? "已开启" : "已关闭" }}</summary>
+        <form class="formStack" @submit.prevent="configure(true)">
+          <p>
+            只提供订阅下载，不开放后台。选择局域网或虚拟网卡；反代请选择回环地址。明文
+            HTTP 会暴露令牌，公网请使用 HTTPS。服务退出或电脑休眠后无法刷新。
+          </p>
+          <label class="field"
+            ><span>监听地址</span
+            ><select v-model="sharing.host">
+              <option v-for="address in addresses" :key="address">
+                {{ address }}
+              </option>
+            </select></label
+          >
+          <label class="field"
+            ><span>分享端口</span
+            ><input
+              v-model.number="sharing.port"
+              type="number"
+              min="1024"
+              max="65535"
+              required
+          /></label>
+          <label class="field"
+            ><span>外部 HTTPS 源站（可选，需自行配置反向代理）</span
+            ><input
+              v-model.trim="sharing.external"
+              type="url"
+              placeholder="https://sub.example.com"
+          /></label>
+          <button class="uiBtn primary" :disabled="busy">
+            {{ active ? "更新分享" : "开启分享" }}
+          </button>
+          <button
+            v-if="active"
+            type="button"
+            class="uiBtn"
+            :disabled="busy"
+            @click="configure(false)"
+          >
+            停止分享
+          </button>
+        </form>
+      </details>
+    </section>
     <section>
       <div class="panelHead">
         <div>
