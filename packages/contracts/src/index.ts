@@ -144,9 +144,29 @@ export const platform = z.object({
   target: z.enum(["clash", "stash", "sing-box", "base64"]),
   rules: z.array(rule).max(1000),
 });
+export const avatarUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => {
+    if (!value) return true;
+    if (!/^https:\/\//i.test(value) || !URL.canParse(value)) return false;
+    const url = new URL(value);
+    return !url.username && !url.password;
+  });
+export const personalProfile = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .max(32)
+      .regex(/^[^\p{Cc}]*$/u),
+    avatarUrl,
+  })
+  .strict();
 export const workspace = z.object({
-  theme: z.enum(["light", "dark", "system"]),
-  me: member,
+  theme: z.enum(["light", "dark", "system"]).nullish(),
+  me: member.extend(personalProfile.partial().shape),
   members: z.array(member),
   sources: z.array(source),
   nodes: z.array(node),

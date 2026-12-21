@@ -4,6 +4,9 @@ import {
   token,
   visible,
   addFeed,
+  addKey,
+  keysFor,
+  resetPassword,
   currentFeeds,
   openSQLite,
   type DB,
@@ -12,8 +15,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLocal } from "@egress/database/local";
-import { pbkdf2Sync } from "node:crypto";
-import { verifyPassword } from "./auth";
+import { createHash, generateKeyPairSync, pbkdf2Sync, sign } from "node:crypto";
+import { digest, verifyPassword } from "./auth";
 import { workspace, security } from "@egress/contracts";
 import { createApp } from "./api";
 import { refresh, ping } from "./resources";
@@ -68,6 +71,51 @@ for (const engine of ["SQLite", "PostgreSQL"])
     });
     const cookieFor = (result: Response) =>
       result.headers.get("set-cookie")?.split(";")[0] ?? "";
+    it("临时登录仅管理员会话签发，预览不消耗，并发仅成功一次，可撤销", async () => {
+      const path = "/api/admin/users/2/tickets";
+      const cookie = cookieFor(
+        await admin.request("/api/auth/local", json({})),
+      );
+      const origin = "http://127.0.0.1:8100";
+      const headers = { origin, cookie };
+      const issue = async () => {
+        const result = await app.request(path, { method: "POST", headers });
+        expect(result.status).toBe(200);
+        const { url } = (await result.json()) as { url: string };
+        return new URL(url).searchParams.get("ticket");
+      };
+      const redeem = (ticket: string | null, confirm = true) =>
+        app.request("/api/auth/ticket", {
+          ...json({ ticket, confirm }),
+          headers: { origin, "content-type": "application/json" },
+        });
+      expect(
+        (await member.request(path, { method: "POST", headers: { origin } }))
+          .status,
+      ).toBe(403);
+      expect(
+        (await app.request(path, { method: "POST", headers: { cookie } }))
+          .status,
+      ).toBe(403);
+      const first = await issue();
+      expect(cookieFor(await redeem(first, false))).toBe("");
+      const results = await Promise.all([redeem(first), redeem(first)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+      expect(!!cookieFor(results.find((r) => r.ok)!)).toBe(true);
+      const second = await issue();
+      const rows = (await (await app.request(path, { headers })).json()) as {
+        id: number;
+      }[];
+      expect(
+        (
+          await app.request(`${path}/${rows[0]!.id}`, {
+            method: "DELETE",
+            headers,
+          })
+        ).ok,
+      ).toBe(true);
+      expect((await redeem(second)).status).toBe(401);
+    });
     it("旧 PBKDF2 密码仍可验证，拒绝错误密码", async () => {
       const password = token();
       const salt = Buffer.from(token(), "hex");
@@ -157,6 +205,24 @@ for (const engine of ["SQLite", "PostgreSQL"])
         await (await member.request("/api/security/2")).json(),
       );
       expect(info.keys.length).toBe(1);
+      const rename = "/api/security/api/" + info.keys[0]!.id;
+      const change = json({ name: " monitor " }, "PUT");
+      expect((await admin.request(rename, change)).status).toBe(404);
+      expect(
+        (await member.request(rename, json({ name: " " }, "PUT"))).status,
+      ).toBe(400);
+      expect((await member.request(rename, change)).ok).toBe(true);
+      const renamed = security.parse(
+        await (await member.request("/api/security/2")).json(),
+      );
+      expect(renamed.keys[0]).toMatchObject({
+        ...info.keys[0]!,
+        name: "monitor",
+      });
+      expect(
+        (await app.request(rename, { method: "PUT", headers })).status,
+      ).toBe(403);
+      expect((await app.request("/api/workspace", { headers })).ok).toBe(true);
       expect(
         (
           await member.request("/api/security/2/" + info.keys[0]!.id, {
@@ -168,6 +234,66 @@ for (const engine of ["SQLite", "PostgreSQL"])
         401,
       );
       expect((await app.request(link)).ok).toBe(true);
+    });
+    it("个人资料只更新本人，头像与订阅设置独立保存", async () => {
+      const self = createApp(store.db, 3);
+      const read = async () =>
+        workspace.parse(await (await self.request("/api/workspace")).json());
+      const before = await read();
+      const url = "https://example.com/photo.png";
+      const write = (displayName: string, avatarUrl: string) =>
+        self.request("/api/profile", json({ displayName, avatarUrl }, "PUT"));
+      const rename = "/api/admin/users/3/username";
+      const change = json({ username: "new-user" }, "PUT");
+      expect(
+        (
+          await self.request(
+            "/api/profile",
+            json(
+              { username: "new-user", displayName: "别名", avatarUrl: url },
+              "PUT",
+            ),
+          )
+        ).status,
+      ).toBe(403);
+      expect((await self.request(rename, change)).status).toBe(403);
+      expect(
+        (await admin.request(rename, json({ username: "lin" }, "PUT"))).status,
+      ).toBe(409);
+      expect((await write("new-user", "http://example.com")).status).toBe(400);
+      expect(
+        (await write("new-user", "https://user:pass@example.com")).status,
+      ).toBe(400);
+      expect((await write("中文别名", url)).ok).toBe(true);
+      expect((await read()).me.username).toBe(before.me.username);
+      expect((await admin.request(rename, change)).ok).toBe(true);
+      expect((await read()).settings).toEqual(before.settings);
+      expect(
+        (await self.request("/api/settings", json(before.settings, "PUT"))).ok,
+      ).toBe(true);
+      expect((await read()).me).toMatchObject({
+        id: 3,
+        username: "new-user",
+        displayName: "中文别名",
+        avatarUrl: url,
+      });
+      expect(
+        (await (await member.request("/api/workspace")).json()).me.username,
+      ).toBe("lin");
+      expect((await write("", "")).ok).toBe(true);
+      expect((await read()).me).toMatchObject({
+        avatarUrl: "",
+        displayName: "",
+        username: "new-user",
+      });
+      expect(
+        (
+          await admin.request(
+            rename,
+            json({ username: before.me.username }, "PUT"),
+          )
+        ).ok,
+      ).toBe(true);
     });
     it("通行密钥挑战一次有效，未知第三方回调被拒绝", async () => {
       expect(
@@ -193,6 +319,146 @@ for (const engine of ["SQLite", "PostgreSQL"])
         (await app.request("/api/auth/oidc/callback?state=unknown")).status,
       ).toBe(400);
       expect((await app.request("/api/auth/github/start")).status).toBe(404);
+    });
+    it("通行密钥改密与移除绑定操作、用户及会话，保留当前登录", async () => {
+      const origin = "http://127.0.0.1:8100";
+      const post = (path: string, cookie: string, data: unknown = {}) =>
+        app.request(`/api/auth/passkey/${path}`, {
+          ...json(data),
+          headers: { origin, cookie, "content-type": "application/json" },
+        });
+      const login = (password: string) =>
+        app.request("/api/auth/login", json({ username: "lin", password }));
+      const initial = token(),
+        next = token();
+      await admin.request(
+        "/api/security/2/password",
+        json({ password: initial }, "PUT"),
+      );
+      const cookie = cookieFor(await login(initial)),
+        other = cookieFor(await login(initial));
+      expect((await post("clear-password/start", cookie)).status).toBe(403);
+      expect(
+        (
+          await app.request(
+            "/api/security/2/password",
+            json({ password: null }, "PUT", cookie),
+          )
+        ).status,
+      ).toBe(400);
+      // 用一次性测试密钥生成标准 ES256 断言。Sign test assertions with an ephemeral ES256 key.
+      const { publicKey, privateKey } = generateKeyPairSync("ec", {
+        namedCurve: "prime256v1",
+      });
+      const { x, y } = publicKey.export({ format: "jwk" });
+      const secret = Buffer.concat([
+        Buffer.from("a5010203262001215820", "hex"),
+        Buffer.from(x!, "base64url"),
+        Buffer.from("225820", "hex"),
+        Buffer.from(y!, "base64url"),
+      ]).toString("base64");
+      const id = token();
+      await addKey(store.db, {
+        owner: 2,
+        name: "test",
+        kind: "passkey",
+        key: `pk:${id}`,
+        secret,
+      });
+      const hash = (value: string | Buffer) =>
+        createHash("sha256").update(value).digest();
+      async function begin(mode: string) {
+        const result = await post(mode + "/start", cookie);
+        expect(result.status).toBe(200);
+        const { challenge, allowCredentials } = await result.json();
+        expect(allowCredentials.map((c: { id: string }) => c.id)).toEqual([id]);
+        const client = Buffer.from(
+          JSON.stringify({ type: "webauthn.get", challenge, origin }),
+        );
+        const auth = Buffer.concat([
+          hash("127.0.0.1"),
+          Buffer.from([5, 0, 0, 0, 0]),
+        ]);
+        const signature = sign(
+          "sha256",
+          Buffer.concat([auth, hash(client)]),
+          privateKey,
+        );
+        const response = {
+          id,
+          rawId: id,
+          type: "public-key",
+          clientExtensionResults: {},
+          response: {
+            clientDataJSON: client.toString("base64url"),
+            authenticatorData: auth.toString("base64url"),
+            signature: signature.toString("base64url"),
+          },
+        };
+        return (action = mode, session = cookie) =>
+          post(action + "/finish", session + "; " + cookieFor(result), {
+            response,
+            password: action === "password" ? next : undefined,
+          });
+      }
+      expect((await (await begin("password"))("clear-password")).status).toBe(
+        403,
+      );
+      expect(
+        (await (await begin("clear-password"))("clear-password", other)).status,
+      ).toBe(403);
+      const update = await begin("password");
+      expect((await update()).status).toBe(200);
+      expect((await update()).status).toBe(400);
+      expect((await login(initial)).status).toBe(401);
+      expect((await login(next)).ok).toBe(true);
+      expect(
+        (await app.request("/api/workspace", { headers: { cookie: other } }))
+          .status,
+      ).toBe(401);
+      const clear = await begin("clear-password");
+      expect((await clear()).status).toBe(200);
+      expect((await login(next)).status).toBe(401);
+      const info = await app.request("/api/security/2", {
+        headers: { cookie },
+      });
+      expect((await info.json()).password).toBe(false);
+      expect(
+        (
+          await app.request(
+            "/api/security/2/password",
+            json({ password: next }, "PUT", cookie),
+          )
+        ).status,
+      ).toBe(403);
+      const [passkey] = await keysFor(store.db, {
+        owner: 2,
+        kinds: ["passkey"],
+      });
+      expect(
+        (
+          await app.request(`/api/security/2/${passkey!.id}`, {
+            method: "DELETE",
+            headers: { cookie },
+          })
+        ).status,
+      ).toBe(409);
+      expect((await (await begin("password"))()).ok).toBe(true);
+      expect(
+        (
+          await app.request(`/api/security/2/${passkey!.id}`, {
+            method: "DELETE",
+            headers: { cookie },
+          })
+        ).ok,
+      ).toBe(true);
+      expect(
+        await resetPassword(store.db, 2, null, {
+          passkeyId: passkey!.id,
+          sessionKey: digest(cookie.split("=")[1]!),
+        }),
+      ).toBe(false);
+      expect((await login(next)).ok).toBe(true);
     });
     it("共享白名单、个人开关、平台开关、软删除即时影响原 URL", async () => {
       const link = (await (await member.request("/api/link")).json()).path;

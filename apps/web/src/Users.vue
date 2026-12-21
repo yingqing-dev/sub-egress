@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { z } from "zod";
 import {
   AlertCircle,
@@ -39,6 +39,73 @@ const generatedOpen = ref(false),
   generatedCopied = ref(false),
   tokenCopied = ref(0);
 const formError = ref("");
+const renameOpen = ref(false);
+const loginName = ref("");
+type Ticket = {
+  id: number;
+  expires: string;
+  used: string | null;
+  revoked: boolean;
+  issuer: string;
+};
+const tickets = ref<Ticket[]>([]);
+const ticketOpen = ref(false),
+  ticketBusy = ref(false),
+  ticketUrl = ref(""),
+  copied = ref(false);
+watch(ticketOpen, (open) => {
+  if (!open) ticketUrl.value = "";
+});
+function openTickets(member: Member) {
+  selected.value = member.id;
+  tickets.value = [];
+  ticketOpen.value = true;
+  void manageTickets("GET");
+}
+async function manageTickets(method: "GET" | "POST" | "DELETE", id?: number) {
+  const path = `admin/users/${selected.value}/tickets`;
+  ticketBusy.value = true;
+  formError.value = "";
+  copied.value = false;
+  ticketUrl.value = "";
+  try {
+    if (method === "POST") {
+      const result = (await request(path, method)) as { url: string };
+      if (ticketOpen.value) ticketUrl.value = result.url;
+    } else if (method === "DELETE") await request(`${path}/${id}`, method);
+    tickets.value = (await request(path)) as Ticket[];
+  } catch (error) {
+    formError.value = error instanceof Error ? error.message : "请求失败";
+  } finally {
+    ticketBusy.value = false;
+  }
+}
+async function copyTicket() {
+  try {
+    await navigator.clipboard.writeText(ticketUrl.value);
+    copied.value = true;
+  } catch {
+    formError.value = "请选中链接手动复制";
+  }
+}
+function openRename(member: Member) {
+  selected.value = member.id;
+  loginName.value = member.username;
+  formError.value = "";
+  renameOpen.value = true;
+}
+async function renameLogin() {
+  formError.value = "";
+  try {
+    await save.mutateAsync({
+      path: `admin/users/${selected.value}/username`,
+      data: { username: loginName.value },
+    });
+    renameOpen.value = false;
+  } catch (error) {
+    formError.value = error instanceof Error ? error.message : "修改失败";
+  }
+}
 const disabling = ref<Member>();
 const notice = ref<{ kind: "success" | "error"; text: string }>();
 const counts = computed(() => ({
@@ -344,6 +411,17 @@ async function setEnabled(member: Member, enabled: boolean) {
               <td class="dateCell">{{ formatDate(member.created) }}</td>
               <td>
                 <div class="memberActions">
+                  <button
+                    v-if="member.active"
+                    class="uiBtn compact"
+                    :disabled="ticketBusy"
+                    @click="openTickets(member)"
+                  >
+                    临时登录
+                  </button>
+                  <button class="uiBtn compact" @click="openRename(member)">
+                    修改登录名
+                  </button>
                   <span v-if="member.id === model.me.id" class="currentAccount">
                     <ShieldCheck />当前账号
                   </span>
@@ -388,7 +466,7 @@ async function setEnabled(member: Member, enabled: boolean) {
     >
       <form id="addMemberForm" class="formStack" @submit.prevent="addMember">
         <label class="field">
-          <span>用户名</span>
+          <span>登录用户名</span>
           <input
             v-model="username"
             required
@@ -479,6 +557,94 @@ async function setEnabled(member: Member, enabled: boolean) {
       </template>
     </Modal>
 
+    <Modal
+      v-model="ticketOpen"
+      title="临时登录链接"
+      :description="`持有链接的人可以登录 ${selectedMember?.username}。链接仅显示一次，5 分钟内可用一次。`"
+    >
+      <div class="formStack">
+        <label v-if="ticketUrl" class="field">
+          <span>请仅发送给账号本人</span>
+          <input
+            readonly
+            :value="ticketUrl"
+            @focus="($event.target as HTMLInputElement).select()"
+          />
+        </label>
+        <p v-if="formError" class="notice error" role="alert">
+          {{ formError }}
+        </p>
+        <div v-for="item in tickets" :key="item.id" class="ticketRow">
+          <span
+            >#{{ item.id }} · 管理员 #{{ item.issuer }} ·
+            {{ new Date(item.expires).toLocaleString() }} 到期</span
+          >
+          <span v-if="item.used">已使用</span>
+          <span v-else-if="item.revoked">已撤销</span>
+          <span v-else-if="Date.parse(item.expires) <= Date.now()">已过期</span>
+          <button
+            v-else
+            class="uiBtn compact"
+            :disabled="ticketBusy"
+            @click="manageTickets('DELETE', item.id)"
+          >
+            撤销
+          </button>
+        </div>
+      </div>
+      <template #footer>
+        <button class="uiBtn" @click="ticketOpen = false">关闭</button>
+        <button v-if="ticketUrl" class="uiBtn primary" @click="copyTicket">
+          {{ copied ? "已复制" : "复制链接" }}
+        </button>
+        <button
+          v-else
+          class="uiBtn primary"
+          :disabled="ticketBusy"
+          @click="manageTickets('POST')"
+        >
+          生成临时链接
+        </button>
+      </template>
+    </Modal>
+    <Modal
+      v-model="renameOpen"
+      title="修改登录用户名"
+      size="sm"
+      :description="`账号 ${selectedMember?.username} 保存后需使用新用户名登录，显示别名不变。`"
+    >
+      <form class="formStack" id="renameLogin" @submit.prevent="renameLogin">
+        <label class="field">
+          <span>登录用户名</span>
+          <input
+            v-model.trim="loginName"
+            required
+            maxlength="32"
+            pattern="[a-z0-9_\-]{3,32}"
+            autocomplete="off"
+            @input="formError = ''"
+          />
+          <small>3 至 32 位小写字母、数字、下划线或短横线。</small>
+        </label>
+        <p v-if="formError" class="notice error" role="alert">
+          {{ formError }}
+        </p>
+      </form>
+      <template #footer>
+        <button class="uiBtn" @click="renameOpen = false">取消</button>
+        <button
+          class="uiBtn primary"
+          form="renameLogin"
+          :disabled="
+            save.isPending.value ||
+            !loginName ||
+            loginName === selectedMember?.username
+          "
+        >
+          保存修改
+        </button>
+      </template>
+    </Modal>
     <Modal
       v-model="manageOpen"
       title="成员安全设置"
@@ -632,7 +798,15 @@ async function setEnabled(member: Member, enabled: boolean) {
   width: 14px;
   height: 14px;
 }
+.ticketRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
 .memberActions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: flex-end;

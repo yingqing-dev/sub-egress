@@ -124,7 +124,7 @@ const healthyNodes = computed(
   <section class="quickDevices">
     <div class="line">
       <h2>快速生成设备订阅</h2>
-      <RouterLink to="/devices">全部客户端与高级选项 →</RouterLink>
+      <RouterLink to="/devices">配置设备订阅 →</RouterLink>
     </div>
     <div class="quickGrid">
       <RouterLink

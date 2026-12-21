@@ -2,7 +2,11 @@
 
 将共享和个人订阅源汇总为设备配置。用户用同一个 `/c/{token}` 地址刷新订阅，服务按账号授权、启用状态和分流规则生成 Clash、FlClash、Stash、Sing-box 或 Base64 输出。
 
-## 2.1.0 快速开始
+## 2.2.0 快速开始
+
+**从 2.1 升级**：先备份数据库，停用旧实例，再一起更新前后端。首次启动会将已有订阅地址转换为带格式的链接，SQLite 升至版本 2。回退需恢复升级前的数据库和对应版本。已有设备订阅链接不变。
+
+每个订阅源可添加 1–8 条链接，逐条选择 Clash、Sing-box、Base64、SOCKS5 或自动识别。前三种及自动识别使用 HTTPS，SOCKS5 使用带端口的 `socks5://` 链接。管理 API 的创建和预检请求改用 `links: [{ "format": "clash", "url": "https://example.org/subscribe" }]`，不再接受 `content` 原文。编辑链接时还需提交工作台返回的 `revision`。
 
 **Docker 新装**：在仓库根目录运行 `docker compose up -d --build`，无需 `.env` 或数据库服务。浏览器访问 `http://127.0.0.1:8000`，执行 `docker compose exec sub-egress cat /app/data/setup-code` 获取一次性配对码。有效期 15 分钟，过期后在未初始化状态下重启服务获取新码。不要把配对码发到聊天或日志。容器以普通用户运行，命名卷 `sub-egress-data` 持久化 `/app/data`；不要用 `down -v` 升级。
 

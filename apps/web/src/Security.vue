@@ -2,37 +2,38 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { startRegistration } from "@simplewebauthn/browser";
-import { z } from "zod";
 import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "reka-ui";
+  startAuthentication,
+  startRegistration,
+} from "@simplewebauthn/browser";
+import { z } from "zod";
+import LinkedIdentities from "./LinkedIdentities.vue";
+
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   Copy,
   Eye,
   EyeOff,
   Fingerprint,
   Globe2,
   KeyRound,
-  Link2,
   LockKeyhole,
   MonitorSmartphone,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
+  UserRound,
 } from "@lucide/vue";
 import { security } from "@egress/contracts";
 import Modal from "@egress/ui/Modal.vue";
-import { request, securityTabs, useOptions } from "./state";
+import PersonalProfile from "./PersonalProfile.vue";
+import { passkeyError, request, securityTabs, useOptions } from "./state";
 
 type SecurityKey = z.infer<typeof security>["keys"][number];
-type BusyAction = "" | "password" | "api" | "passkey" | "remove" | "rotate";
+type BusyAction =
+  "" | "password" | "clear-password" | "api" | "passkey" | "remove" | "rotate";
 const props = defineProps<{ id: number; admin?: boolean }>();
 const route = useRoute();
 const tab = computed(() => route.path.split("/").at(-1));
@@ -40,9 +41,12 @@ const { data: options, isPending: optionsPending } = useOptions();
 const endpoint = "security/" + props.id;
 const { data, refetch, error } = useQuery({
   queryKey: ["security", props.id],
+  enabled: computed(() => !!props.admin || tab.value !== "profile"),
   queryFn: async () => security.parse(await request(endpoint)),
 });
 const oldPassword = ref(""),
+  verifyByKey = ref(false),
+  clearOpen = ref(false),
   password = ref(""),
   confirmPassword = ref(""),
   showPasswords = ref(false),
@@ -52,6 +56,7 @@ const oldPassword = ref(""),
   secretOpen = ref(false),
   secretCopied = ref(false),
   apiOpen = ref(false),
+  editingApi = ref<SecurityKey>(),
   passkeyOpen = ref(false),
   status = ref(""),
   statusKind = ref<"success" | "error">("success"),
@@ -75,9 +80,28 @@ const keys = computed<SecurityKey[]>(() => {
   );
 });
 const apiKeys = computed(() => keys.value.filter((key) => key.kind === "api"));
+const removingApi = computed(() =>
+  apiKeys.value.find((key) => key.id === removeId.value),
+);
 const passkeys = computed(() =>
   keys.value.filter((key) => key.kind === "passkey"),
 );
+const hasPasskey = computed(
+  () =>
+    !props.admin && !!data.value?.keys.some((key) => key.kind === "passkey"),
+);
+const useKey = computed(
+  () => hasPasskey.value && (verifyByKey.value || !data.value?.password),
+);
+async function verifyPasswordAction(action: "password" | "clear-password") {
+  const path = `auth/passkey/${action}`;
+  const next = action === "password" ? password.value : undefined;
+  const optionsJSON = (await request(`${path}/start`, "POST")) as Parameters<
+    typeof startAuthentication
+  >[0]["optionsJSON"];
+  const response = await startAuthentication({ optionsJSON });
+  await request(`${path}/finish`, "POST", { response, password: next });
+}
 const oauthAvailable = computed(
   () => !!options.value?.oidc || !!options.value?.github,
 );
@@ -91,6 +115,7 @@ function tabIcon(slug: string) {
   return (
     (
       {
+        profile: UserRound,
         tokens: KeyRound,
         password: LockKeyhole,
         passkeys: Fingerprint,
@@ -110,48 +135,6 @@ function keyLabel(kind: string) {
       } as Record<string, string>
     )[kind] ?? kind
   );
-}
-function oauthKeys(kind: "oidc" | "github") {
-  return keys.value.filter((key) => key.kind === kind);
-}
-function profileRows(raw: unknown) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
-  const labels: Record<string, string> = {
-    name: "显示名称",
-    preferred_username: "用户名",
-    login: "GitHub 用户名",
-    email: "邮箱",
-    groups: "用户组",
-    website: "网站",
-    location: "位置",
-    iss: "签发方",
-    sub: "用户标识",
-  };
-  const values = raw as Record<string, unknown>;
-  const priority = [
-    "name",
-    "preferred_username",
-    "login",
-    "email",
-    "groups",
-    "website",
-    "location",
-    "iss",
-    "sub",
-  ];
-  return [
-    ...priority,
-    ...Object.keys(values).filter((key) => !priority.includes(key)),
-  ]
-    .filter((key) => values[key] != null && values[key] !== "")
-    .map((key) => ({
-      key,
-      label: labels[key] ?? key,
-      value:
-        typeof values[key] === "object"
-          ? JSON.stringify(values[key], null, 2)
-          : String(values[key]),
-    }));
 }
 function formatDate(value: string | null) {
   if (!value) return "";
@@ -180,8 +163,9 @@ function generatePassword() {
   showPasswords.value = true;
   setStatus("已生成随机密码，保存后才会生效。");
 }
-function openApiDialog() {
-  credentialName.value = "";
+function openApiDialog(key?: SecurityKey) {
+  editingApi.value = key;
+  credentialName.value = key?.name ?? "";
   days.value = 30;
   status.value = "";
   apiOpen.value = true;
@@ -200,6 +184,9 @@ function askRotate() {
   confirm.value = true;
 }
 async function run(action: Exclude<BusyAction, "">) {
+  if (busy.value) return;
+  const verifying =
+    action === "clear-password" || (action === "password" && useKey.value);
   status.value = "";
   if (action === "password" && password.value !== confirmPassword.value) {
     setStatus("两次输入的新密码不一致。", "error");
@@ -209,12 +196,19 @@ async function run(action: Exclude<BusyAction, "">) {
   busyAction.value = action;
   if (action === "api") secret.value = "";
   try {
-    if (action === "password")
+    if (action === "clear-password" || (action === "password" && verifying))
+      await verifyPasswordAction(action);
+    else if (action === "password")
       await request(endpoint + "/password", "PUT", {
         password: password.value,
         old: oldPassword.value,
       });
-    if (action === "api") {
+    if (action === "api" && editingApi.value) {
+      await request("security/api/" + editingApi.value.id, "PUT", {
+        name: credentialName.value.trim(),
+      });
+      apiOpen.value = false;
+    } else if (action === "api") {
       secret.value = z.object({ value: z.string() }).parse(
         await request("security/api", "POST", {
           name: credentialName.value.trim(),
@@ -241,7 +235,10 @@ async function run(action: Exclude<BusyAction, "">) {
     if (action === "remove")
       await request(endpoint + "/" + removeId.value, "DELETE");
     if (action === "rotate") await request("rotate", "POST");
-    if (action === "password") {
+    if (action === "password" || action === "clear-password") {
+      clearOpen.value = false;
+      showPasswords.value = false;
+      verifyByKey.value = false;
       oldPassword.value = "";
       password.value = "";
       confirmPassword.value = "";
@@ -250,16 +247,27 @@ async function run(action: Exclude<BusyAction, "">) {
       (
         {
           password: props.admin ? "成员密码已更新。" : "登录密码已更新。",
-          api: "API 密钥已创建，请保存一次性显示的密钥。",
+          "clear-password":
+            "已移除登录密码，可使用通行密钥或已绑定的第三方账号登录。",
+          api: editingApi.value
+            ? "令牌名称已更新。"
+            : "个人访问令牌已创建，请保存令牌。",
           passkey: "通行密钥已注册。",
-          remove: removeId.value ? "凭据已撤销。" : "订阅令牌已轮换。",
+          remove: removingApi.value ? "个人访问令牌已销毁。" : "凭据已撤销。",
           rotate: "订阅令牌已轮换，请重新导入设备订阅。",
         } as Record<string, string>
       )[action] ?? "操作已完成。",
     );
     await refetch();
   } catch (failure) {
-    setStatus(failure instanceof Error ? failure.message : "操作失败", "error");
+    setStatus(
+      action === "passkey" || verifying
+        ? passkeyError(failure)
+        : failure instanceof Error
+          ? failure.message
+          : "操作失败",
+      "error",
+    );
   } finally {
     busy.value = false;
     busyAction.value = "";
@@ -279,7 +287,7 @@ async function copySecret() {
 
 <template>
   <div class="security pageStack" :class="{ adminSecurity: admin }">
-    <nav v-if="!admin" class="securityTabs" aria-label="账号安全分类">
+    <nav v-if="!admin" class="securityTabs" aria-label="个人账号分类">
       <RouterLink
         v-for="[slug, label] in securityTabs"
         :key="slug"
@@ -290,7 +298,8 @@ async function copySecret() {
       </RouterLink>
     </nav>
 
-    <p v-if="error" class="notice error">
+    <PersonalProfile v-if="!admin && tab === 'profile'" />
+    <p v-else-if="error" class="notice error">
       <AlertCircle />凭据加载失败，请刷新后重试。
     </p>
     <div v-else-if="!data" class="loadingLine">
@@ -325,16 +334,16 @@ async function copySecret() {
         <div class="panelHead">
           <div>
             <div class="panelTitleRow">
-              <h2>API 密钥</h2>
+              <h2>个人访问令牌（PAT）</h2>
               <span class="countPill">{{ apiKeys.length }}</span>
             </div>
             <p>
-              使用 Bearer
-              密钥读取工作台，不会暴露订阅令牌，也不能修改账号或配置。
+              供脚本或工具通过 API
+              只读访问工作台。不能获取设备订阅令牌，也不能修改账号或配置。
             </p>
           </div>
-          <button class="uiBtn primary" @click="openApiDialog">
-            <Plus />创建 API 密钥
+          <button class="uiBtn primary" @click="openApiDialog()">
+            <Plus />创建令牌
           </button>
         </div>
         <div v-if="apiKeys.length" class="credentialList">
@@ -361,19 +370,27 @@ async function copySecret() {
                     : "长期有效"
               }}
             </span>
-            <button
-              class="iconBtn danger"
-              :aria-label="'撤销 ' + key.name"
-              :disabled="busy"
-              @click="askRevoke(key.id)"
-            >
-              <Trash2 />
-            </button>
+            <div class="patActions">
+              <button
+                class="uiBtn"
+                :disabled="busy"
+                @click="openApiDialog(key)"
+              >
+                重命名
+              </button>
+              <button
+                class="uiBtn danger"
+                :disabled="busy"
+                @click="askRevoke(key.id)"
+              >
+                销毁
+              </button>
+            </div>
           </article>
         </div>
         <div v-else class="emptyState compactEmpty">
-          <KeyRound /><strong>还没有 API 密钥</strong>
-          <p>需要自动化读取工作台时再创建，密钥只会在创建后完整显示一次。</p>
+          <KeyRound /><strong>还没有个人访问令牌</strong>
+          <p>完整令牌只在创建时显示一次。</p>
         </div>
       </section>
 
@@ -406,7 +423,40 @@ async function copySecret() {
           <p v-if="admin" class="modalHint">
             设置后立即生效；成员原有登录会话会被撤销。
           </p>
-          <label v-if="data.password && !admin" class="field">
+          <div
+            v-if="hasPasskey && data.password"
+            class="verifyOptions"
+            role="group"
+            aria-label="验证方式"
+          >
+            <button
+              type="button"
+              :disabled="busy"
+              :aria-pressed="!verifyByKey"
+              @click="
+                verifyByKey = false;
+                status = '';
+              "
+            >
+              <LockKeyhole />当前密码
+            </button>
+            <button
+              type="button"
+              :disabled="busy"
+              :aria-pressed="verifyByKey"
+              @click="
+                verifyByKey = true;
+                oldPassword = '';
+                status = '';
+              "
+            >
+              <Fingerprint />通行密钥
+            </button>
+          </div>
+          <p v-if="useKey" class="notice info">
+            <Fingerprint />提交时将验证本人通行密钥，无需输入当前密码。
+          </p>
+          <label v-else-if="data.password && !admin" class="field">
             <span>当前密码</span>
             <input
               v-model="oldPassword"
@@ -455,10 +505,15 @@ async function copySecret() {
             </label>
           </div>
           <p v-if="!admin && data.password" class="notice info">
-            <ShieldCheck />修改密码不会更改设备订阅令牌或 API 密钥。
+            <ShieldCheck />修改密码不会更改设备订阅令牌或个人访问令牌。
           </p>
           <div class="formActions">
-            <button type="button" class="uiBtn" @click="generatePassword">
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="busy"
+              @click="generatePassword"
+            >
               <KeyRound />生成随机密码
             </button>
             <button class="uiBtn primary" :disabled="busy">
@@ -471,6 +526,57 @@ async function copySecret() {
             </button>
           </div>
         </form>
+        <div v-if="!admin && data.password" class="clearPassword">
+          <div>
+            <strong>移除登录密码</strong>
+            <p v-if="hasPasskey">
+              需验证通行密钥。移除后只能用通行密钥或已绑定的第三方账号登录。
+            </p>
+            <p v-else>请先绑定通行密钥，避免移除密码后无法登录。</p>
+          </div>
+          <button
+            v-if="hasPasskey"
+            type="button"
+            class="uiBtn danger"
+            :disabled="busy"
+            @click="
+              status = '';
+              clearOpen = true;
+            "
+          >
+            移除密码
+          </button>
+          <RouterLink v-else class="uiBtn" to="/security/passkeys"
+            >绑定通行密钥</RouterLink
+          >
+        </div>
+        <Modal
+          v-model="clearOpen"
+          size="sm"
+          title="移除登录密码？"
+          description="验证通行密钥后，原密码将立即失效，其他浏览器会话和临时登录链接将被撤销。当前登录、订阅地址和个人访问令牌不变。"
+        >
+          <p
+            v-if="status && statusKind === 'error'"
+            class="notice error"
+            role="alert"
+          >
+            {{ status }}
+          </p>
+          <p v-else>请确认你能在常用设备上使用已绑定的通行密钥。</p>
+          <template #footer>
+            <button class="uiBtn" :disabled="busy" @click="clearOpen = false">
+              取消
+            </button>
+            <button
+              class="uiBtn danger"
+              :disabled="busy"
+              @click="run('clear-password')"
+            >
+              <Fingerprint />{{ busy ? "正在验证…" : "验证并移除密码" }}
+            </button>
+          </template>
+        </Modal>
       </section>
 
       <template v-if="!admin && tab === 'passkeys'">
@@ -535,114 +641,13 @@ async function copySecret() {
         <div v-if="optionsPending" class="loadingLine">
           <RefreshCw class="spin" />正在读取可用登录方式…
         </div>
-        <div v-else-if="oauthAvailable" class="providerGrid">
-          <article v-if="options?.oidc" class="providerCard">
-            <div class="providerTop">
-              <span class="providerIcon"><Globe2 /></span>
-              <div>
-                <strong>统一身份认证</strong><small>OpenID Connect / SSO</small>
-              </div>
-              <template v-if="oauthKeys('oidc').length">
-                <span class="badge green"><CheckCircle2 />已绑定</span>
-                <button
-                  v-for="key in oauthKeys('oidc')"
-                  :key="key.id"
-                  class="iconBtn danger"
-                  :aria-label="'解绑 ' + key.name"
-                  :disabled="busy"
-                  @click="askRevoke(key.id)"
-                >
-                  <Trash2 />
-                </button>
-              </template>
-              <a v-else class="uiBtn soft" href="/api/auth/oidc/start?bind=1"
-                ><Link2 />绑定 SSO</a
-              >
-            </div>
-            <CollapsibleRoot
-              v-for="key in oauthKeys('oidc')"
-              :key="'details-' + key.id"
-              class="profileDetails"
-            >
-              <CollapsibleTrigger type="button" class="profileTrigger">
-                <span>身份资料</span><ChevronDown />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div class="profileActions">
-                  <small>创建于 {{ formatDate(key.created) }}</small>
-                  <a
-                    class="uiBtn ghost compact"
-                    href="/api/auth/oidc/start?mode=refresh"
-                  >
-                    <RefreshCw />重新授权并刷新资料
-                  </a>
-                </div>
-                <dl v-if="profileRows(key.profile).length" class="profileGrid">
-                  <div v-for="row in profileRows(key.profile)" :key="row.key">
-                    <dt>{{ row.label }}</dt>
-                    <dd>{{ row.value }}</dd>
-                  </div>
-                </dl>
-                <p v-else class="profileEmpty">
-                  该绑定尚未保存详细资料，重新授权后即可查看。
-                </p>
-              </CollapsibleContent>
-            </CollapsibleRoot>
-          </article>
-          <article v-if="options?.github" class="providerCard">
-            <div class="providerTop">
-              <span class="providerIcon github"><Globe2 /></span>
-              <div>
-                <strong>GitHub</strong><small>使用 GitHub 身份登录</small>
-              </div>
-              <template v-if="oauthKeys('github').length">
-                <span class="badge green"><CheckCircle2 />已绑定</span>
-                <button
-                  v-for="key in oauthKeys('github')"
-                  :key="key.id"
-                  class="iconBtn danger"
-                  :aria-label="'解绑 ' + key.name"
-                  :disabled="busy"
-                  @click="askRevoke(key.id)"
-                >
-                  <Trash2 />
-                </button>
-              </template>
-              <a v-else class="uiBtn soft" href="/api/auth/github/start?bind=1"
-                ><Link2 />绑定 GitHub</a
-              >
-            </div>
-            <CollapsibleRoot
-              v-for="key in oauthKeys('github')"
-              :key="'details-' + key.id"
-              class="profileDetails"
-            >
-              <CollapsibleTrigger type="button" class="profileTrigger">
-                <span>身份资料</span><ChevronDown />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div class="profileActions">
-                  <small>创建于 {{ formatDate(key.created) }}</small>
-                  <a
-                    class="uiBtn ghost compact"
-                    href="/api/auth/github/start?mode=refresh"
-                  >
-                    <RefreshCw />重新授权并刷新资料
-                  </a>
-                </div>
-                <dl v-if="profileRows(key.profile).length" class="profileGrid">
-                  <div v-for="row in profileRows(key.profile)" :key="row.key">
-                    <dt>{{ row.label }}</dt>
-                    <dd>{{ row.value }}</dd>
-                  </div>
-                </dl>
-                <p v-else class="profileEmpty">
-                  该绑定尚未保存详细资料，重新授权后即可查看。
-                </p>
-              </CollapsibleContent>
-            </CollapsibleRoot>
-          </article>
-        </div>
+        <LinkedIdentities
+          v-else-if="oauthAvailable && options"
+          :enabled="options"
+          :identities="keys"
+          :busy="busy"
+          @revoke="askRevoke"
+        />
         <div v-else class="emptyState compactEmpty">
           <Globe2 /><strong>尚未配置第三方登录</strong>
           <p>配置 OIDC 或 GitHub 凭据后，这里会出现对应的绑定入口。</p>
@@ -692,13 +697,17 @@ async function copySecret() {
 
     <Modal
       v-model="apiOpen"
-      title="创建 API 密钥"
-      description="密钥用于 Bearer 身份读取工作台。完整密钥只显示一次，不能再次查看。"
+      :title="editingApi ? '重命名个人访问令牌' : '创建个人访问令牌（PAT）'"
+      :description="
+        editingApi
+          ? '只修改名称，令牌值和有效期不变。已接入的脚本无需更新。'
+          : '用于只读访问工作台 API。完整令牌只在创建时显示一次。'
+      "
       size="sm"
     >
       <form id="apiKeyForm" class="formStack" @submit.prevent="run('api')">
         <label class="field">
-          <span>用途名称</span>
+          <span>令牌名称</span>
           <input
             v-model="credentialName"
             required
@@ -707,7 +716,14 @@ async function copySecret() {
             autocomplete="off"
           />
         </label>
-        <label class="field">
+        <p
+          v-if="status && statusKind === 'error'"
+          role="alert"
+          class="notice error"
+        >
+          {{ status }}
+        </p>
+        <label v-if="!editingApi" class="field">
           <span>有效天数 <small>1 至 3650 天</small></span>
           <input
             v-model.number="days"
@@ -722,10 +738,17 @@ async function copySecret() {
         <button type="button" class="uiBtn" @click="apiOpen = false">
           取消
         </button>
-        <button class="uiBtn primary" form="apiKeyForm" :disabled="busy">
-          <RefreshCw v-if="busyAction === 'api'" class="spin" /><Plus
-            v-else
-          />创建密钥
+        <button
+          class="uiBtn primary"
+          form="apiKeyForm"
+          :disabled="
+            busy ||
+            !credentialName.trim() ||
+            credentialName.trim() === editingApi?.name
+          "
+        >
+          <RefreshCw v-if="busyAction === 'api'" class="spin" />
+          {{ editingApi ? "保存名称" : "创建令牌" }}
         </button>
       </template>
     </Modal>
@@ -747,7 +770,14 @@ async function copySecret() {
             autocomplete="off"
           />
         </label>
-        <p class="notice info">
+        <p
+          v-if="status && statusKind === 'error'"
+          role="alert"
+          class="notice error"
+        >
+          {{ status }}
+        </p>
+        <p v-else class="notice info">
           <ShieldCheck />通行密钥保存在设备中，服务端只保存验证所需的公钥。
         </p>
       </form>
@@ -765,8 +795,8 @@ async function copySecret() {
 
     <Modal
       v-model="secretOpen"
-      title="保存 API 密钥"
-      description="这是唯一一次显示完整密钥。关闭后只能看到用途和有效期。"
+      title="保存个人访问令牌"
+      description="完整令牌只显示一次。请妥善保存，并在请求头中使用 Authorization: Bearer <令牌>。"
       size="md"
     >
       <div class="secretBox">
@@ -789,17 +819,29 @@ async function copySecret() {
 
     <Modal
       v-model="confirm"
-      :title="removeId ? '撤销登录凭据？' : '轮换订阅令牌？'"
+      :title="
+        removingApi
+          ? '销毁个人访问令牌？'
+          : removeId
+            ? '撤销登录凭据？'
+            : '轮换订阅令牌？'
+      "
       :description="
-        removeId
-          ? '该凭据将立即失效。如果它是唯一登录方式，系统会拒绝撤销。'
-          : '原有订阅令牌会立即失效，所有已导入设备都需要重新导入。'
+        removingApi
+          ? `「${removingApi.name}」将立即失效。使用此令牌的脚本和工具将无法再访问工作台。`
+          : removeId
+            ? '该凭据将立即失效。如果它是唯一登录方式，系统会拒绝撤销。'
+            : '原有订阅令牌会立即失效，所有已导入设备都需要重新导入。'
       "
       size="sm"
     >
       <p class="notice error">
         <AlertCircle />{{
-          removeId ? "撤销后无法恢复。" : "API 密钥和设备登录会话不受影响。"
+          removingApi
+            ? "销毁后无法恢复，设备订阅不受影响。"
+            : removeId
+              ? "撤销后无法恢复。"
+              : "个人访问令牌和设备登录会话不受影响。"
         }}
       </p>
       <template #footer>
@@ -815,7 +857,7 @@ async function copySecret() {
           <RefreshCw v-if="busy" class="spin" /><Trash2
             v-else-if="removeId"
           /><RefreshCw v-else />
-          {{ removeId ? "确认撤销" : "确认轮换" }}
+          {{ removingApi ? "确认销毁" : removeId ? "确认撤销" : "确认轮换" }}
         </button>
       </template>
     </Modal>
@@ -910,6 +952,11 @@ async function copySecret() {
   border-radius: 12px;
   background: var(--bg);
 }
+.patActions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
 .credentialRow {
   display: flex;
   align-items: center;
@@ -966,6 +1013,39 @@ async function copySecret() {
 .securityPanel > .securityForm {
   margin-top: 20px;
 }
+.verifyOptions {
+  display: flex;
+  padding: 4px;
+  width: fit-content;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+}
+.verifyOptions button {
+  font-size: 13px;
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.verifyOptions button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--paper);
+  box-shadow: 0 1px 4px #17396b22;
+}
+.clearPassword {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--edge);
+  margin-top: 20px;
+  padding-top: 18px;
+}
+.clearPassword p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .passwordGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -987,120 +1067,10 @@ async function copySecret() {
   gap: 10px;
   flex-wrap: wrap;
 }
-.providerGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 19px;
-}
-.providerCard {
-  display: grid;
-  gap: 11px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--edge);
-  border-radius: 13px;
-  background: var(--bg);
-}
-.providerTop {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-.providerIcon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--tint);
-  color: var(--accent);
-}
-.providerIcon.github {
-  background: #eee7ff;
-  color: #6533ae;
-}
-.providerIcon svg {
-  width: 19px;
-  height: 19px;
-}
-.providerTop > div {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-}
-.providerCard strong {
-  font-size: 12px;
-  font-weight: 640;
-}
-.providerCard small {
-  font-size: 11px;
-}
-.profileDetails {
-  padding-top: 9px;
-  border-top: 1px solid var(--edge);
-}
-.profileTrigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 3px 0;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 560;
-}
-.profileTrigger svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.18s;
-}
-.profileTrigger[data-state="open"] svg {
-  transform: rotate(180deg);
-}
-.profileActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
 .uiBtn.compact {
   min-height: 30px;
   padding: 6px 8px;
   font-size: 11px;
-}
-.profileGrid {
-  display: grid;
-  gap: 0;
-  margin: 9px 0 0;
-}
-.profileGrid > div {
-  display: grid;
-  grid-template-columns: 95px minmax(0, 1fr);
-  gap: 8px;
-  padding: 6px 0;
-  border-top: 1px dashed var(--edge);
-  font-size: 11px;
-}
-.profileGrid dt {
-  color: var(--muted);
-}
-.profileGrid dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--ink);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.profileEmpty {
-  margin: 8px 0 0;
-  font-size: 11px;
-  line-height: 1.55;
 }
 .secretBox {
   display: grid;
@@ -1153,10 +1123,6 @@ async function copySecret() {
 .adminCredentials .credentialList {
   margin-top: 12px;
 }
-:global(.dark) .providerIcon.github {
-  background: #3b2859;
-  color: #d5b5ff;
-}
 @media (max-width: 760px) {
   .subscriptionPanel {
     align-items: flex-start;
@@ -1169,7 +1135,6 @@ async function copySecret() {
     width: 100%;
     padding-left: 60px;
   }
-  .providerGrid,
   .passwordGrid {
     grid-template-columns: 1fr;
   }

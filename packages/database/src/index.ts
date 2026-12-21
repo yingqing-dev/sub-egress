@@ -10,7 +10,7 @@ import {
   primaryKey,
   timestamp,
 } from "drizzle-orm/pg-core";
-import { eq, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
+import { eq, ne, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
 import * as lite from "./sqlite";
 export { openSQLite } from "./sqlite";
 import { randomBytes } from "node:crypto";
@@ -252,6 +252,64 @@ export function updateAccount(db: DB, id: number, changes: Partial<Account>) {
         .returning()
     : db.update(users).set(changes).where(eq(users.id, id)).returning();
 }
+// 资料与订阅设置共用 JSON，分别原子更新，避免互相覆盖。
+// Update profile and subscription fields atomically within the same JSON object.
+export function saveProfile(
+  db: DB,
+  id: number,
+  profile: { displayName: string; avatarUrl: string },
+) {
+  const value = JSON.stringify(profile);
+  return "sqlite" in db
+    ? db
+        .update(lite.users)
+        .set({
+          settings: sql`json_patch(settings, ${value})`,
+        })
+        .where(eq(lite.users.id, id))
+    : db
+        .update(users)
+        .set({
+          settings: sql`settings || ${value}::text::jsonb`,
+        })
+        .where(eq(users.id, id));
+}
+export async function renameAccount(db: DB, id: number, username: string) {
+  try {
+    const rows = await updateAccount(db, id, { username });
+    return rows.length ? "ok" : "missing";
+  } catch (error) {
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    const code = (cause as { code?: string })?.code;
+    if (
+      code === "23505" ||
+      code === "SQLITE_CONSTRAINT_UNIQUE" ||
+      (cause as { errno?: string })?.errno === "23505"
+    )
+      return "duplicate";
+    throw error;
+  }
+}
+export function saveSettings(
+  db: DB,
+  id: number,
+  settings: Workspace["settings"],
+) {
+  const value = JSON.stringify(settings);
+  return "sqlite" in db
+    ? db
+        .update(lite.users)
+        .set({
+          settings: sql`json_set(${value}, '$.avatarUrl', coalesce(json_extract(settings, '$.avatarUrl'), ''), '$.displayName', coalesce(json_extract(settings, '$.displayName'), ''))`,
+        })
+        .where(eq(lite.users.id, id))
+    : db
+        .update(users)
+        .set({
+          settings: sql`${value}::text::jsonb || jsonb_build_object('avatarUrl', coalesce(settings->>'avatarUrl', ''), 'displayName', coalesce(settings->>'displayName', ''))`,
+        })
+        .where(eq(users.id, id));
+}
 export function platformRows(db: DB) {
   return "sqlite" in db
     ? db.select().from(lite.globals)
@@ -369,6 +427,55 @@ export function updateKey(
         .where(where)
         .returning({ id: credentials.id });
 }
+export function renameApiKey(db: DB, owner: number, id: number, name: string) {
+  const table = "sqlite" in db ? lite.credentials : credentials;
+  const where = and(
+    eq(table.owner, owner),
+    eq(table.kind, "api"),
+    eq(table.id, id),
+  );
+  return "sqlite" in db
+    ? db
+        .update(lite.credentials)
+        .set({ name })
+        .where(where)
+        .returning({ id: lite.credentials.id })
+    : db
+        .update(credentials)
+        .set({ name })
+        .where(where)
+        .returning({ id: credentials.id });
+}
+// 单次条件更新确保并发兑换和撤销只有一个成功。
+// A conditional write gives redemption and revocation a single winner.
+export function finishTicket(
+  db: DB,
+  owner: number,
+  id: number,
+  redeem: boolean,
+) {
+  const table = "sqlite" in db ? lite.credentials : credentials;
+  const now = new Date();
+  const where = and(
+    eq(table.owner, owner),
+    eq(table.id, id),
+    eq(table.kind, "ticket"),
+    isNull(table.used),
+    gt(table.expires, now),
+  );
+  const changes = redeem ? { used: now } : { kind: "revoked-ticket" };
+  return "sqlite" in db
+    ? db
+        .update(lite.credentials)
+        .set(changes)
+        .where(where)
+        .returning({ id: lite.credentials.id })
+    : db
+        .update(credentials)
+        .set(changes)
+        .where(where)
+        .returning({ id: credentials.id });
+}
 export function revokeKeys(
   db: DB,
   filter: { owner: number; kinds: string[] } | { key: string; kinds: string[] },
@@ -377,26 +484,81 @@ export function revokeKeys(
     ? db.delete(lite.credentials).where(keyCondition(lite.credentials, filter))
     : db.delete(credentials).where(keyCondition(credentials, filter));
 }
-export async function resetPassword(db: DB, id: number, password: string) {
-  const filter = { owner: id, kinds: ["session"] };
+type PasswordProof = { passkeyId: number; sessionKey: string };
+export async function resetPassword(
+  db: DB,
+  id: number,
+  password: string | null,
+  proof?: PasswordProof,
+) {
+  if (password === null && !proof) return false;
+  const filter = { owner: id, kinds: ["session", "ticket"] };
+  // 与撤销凭据共用账号锁，避免验证后密钥已被删除。
+  // Serialize with credential removal and recheck the verified key and session.
+  function proofCondition(
+    table: typeof credentials | typeof lite.credentials,
+    verified: PasswordProof,
+  ) {
+    return and(
+      eq(table.owner, id),
+      or(
+        and(eq(table.kind, "passkey"), eq(table.id, verified.passkeyId)),
+        and(
+          eq(table.kind, "session"),
+          eq(table.key, verified.sessionKey),
+          gt(table.expires, new Date()),
+        ),
+      ),
+    );
+  }
+  const revoke = (table: typeof credentials | typeof lite.credentials) =>
+    and(
+      keyCondition(table, filter),
+      proof ? ne(table.key, proof.sessionKey) : undefined,
+    );
   if ("sqlite" in db) {
-    db.transaction(
+    return db.transaction(
       (tx) => {
+        if (
+          proof &&
+          tx
+            .select({ id: lite.credentials.id })
+            .from(lite.credentials)
+            .where(proofCondition(lite.credentials, proof))
+            .all().length !== 2
+        )
+          return false;
         tx.update(lite.users)
           .set({ password })
           .where(eq(lite.users.id, id))
           .run();
-        tx.delete(lite.credentials)
-          .where(keyCondition(lite.credentials, filter))
-          .run();
+        tx.delete(lite.credentials).where(revoke(lite.credentials)).run();
+        return true;
       },
       { behavior: "immediate" },
     );
-    return;
   }
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    if (proof) {
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, id))
+        .for("update");
+      if (
+        (
+          await tx
+            .select({ id: credentials.id })
+            .from(credentials)
+            .where(proofCondition(credentials, proof))
+            .for("update")
+        ).length !== 2
+      )
+        return false;
+    }
     await tx.update(users).set({ password }).where(eq(users.id, id));
-    await tx.delete(credentials).where(keyCondition(credentials, filter));
+    await tx.delete(credentials).where(revoke(credentials));
+    return true;
   });
 }
 export const securityKinds = ["passkey", "oidc", "github", "api"];

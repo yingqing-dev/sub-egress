@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-21
+
+- 订阅源支持按地址选择 Clash、Sing-box、Base64、SOCKS5 或自动识别。高级节点标签增加选中反馈，保留分组和优选规则。
+- 设备页按系统推荐客户端，提供官方下载入口和内嵌扫码预览。FlClash 支持 `target=flclash`，旧设备链接仍可使用。
+- 新增一次性登录链接、通行密钥验证改密与移除密码、个人资料和关联身份管理，优化移动端登录与主题选择。
+- **升级注意**：管理 API 改用 `links`，不再接受 `content` 或原始配置文本。升级前备份数据库、停止旧实例；新版自动迁移地址结构和 SQLite 版本，前后端需同步更新。回退时一并恢复升级前的数据库。
+
 ## [2.1.0] - 2026-12-20
 
 - Mac arm64 单文件和 Docker 新装默认使用 Bun SQLite，首次通过一次性配对创建管理员；原 PostgreSQL 账号、令牌和 HTTPS 反代配置继续使用，不自动搬库。

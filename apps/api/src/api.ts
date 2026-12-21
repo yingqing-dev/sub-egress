@@ -15,6 +15,9 @@ import {
   accounts,
   addAccount,
   updateAccount,
+  saveProfile,
+  renameAccount,
+  saveSettings,
   platformRows,
   setPlatform,
   visible,
@@ -24,6 +27,7 @@ import {
 } from "@egress/database";
 import {
   workspace,
+  personalProfile,
   settings,
   platform,
   newMember,
@@ -46,7 +50,7 @@ export function createApp(
     await platformRows(db);
     return context.json({ status: "ok" });
   });
-  app.get("/api/version", (context) => context.json({ version: "2.1.0" }));
+  app.get("/api/version", (context) => context.json({ version: "2.2.0" }));
   app.onError((_, c) => c.json({ error: "请求处理失败" }, 500));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
@@ -240,7 +244,15 @@ function management(
     const [global] = await platformRows(db);
     return c.json(
       workspace.parse({
-        me,
+        me: {
+          ...me,
+          displayName:
+            "displayName" in me.settings ? me.settings.displayName : undefined,
+          avatarUrl:
+            c.get("method") !== "api" && "avatarUrl" in me.settings
+              ? me.settings.avatarUrl
+              : undefined,
+        },
         theme: me.theme,
         members,
         platform: global?.value,
@@ -294,10 +306,20 @@ function management(
     await updateAccount(db, c.get("account").id, { token: token() });
     return c.json({ ok: true });
   });
+  app.put("/api/profile", async (c) => {
+    const me = c.get("account");
+    const input = await c.req.json().catch(() => null);
+    if (input?.username !== undefined)
+      return c.text("登录用户名只能由管理员在用户管理中修改", 403);
+    const profile = personalProfile.safeParse(input);
+    if (!profile.success) return c.text("显示别名或头像链接格式错误", 400);
+    await saveProfile(db, me.id, profile.data);
+    return c.json({ ok: true });
+  });
   app.put("/api/settings", async (c) => {
     const data = settings.safeParse(await c.req.json().catch(() => null));
     if (!data.success) return c.text("设置格式错误", 400);
-    await updateAccount(db, c.get("account").id, { settings: data.data });
+    await saveSettings(db, c.get("account").id, data.data);
     return c.json({ ok: true });
   });
   app.put("/api/admin/platform", async (c) => {
@@ -326,6 +348,21 @@ function management(
           ...(generated ? { initialPassword: generated } : {}),
         })
       : c.text("用户名重复", 409);
+  });
+  app.put("/api/admin/users/:id/username", async (c) => {
+    const id = Number(c.req.param("id"));
+    const input = newMember
+      .pick({ username: true })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!Number.isSafeInteger(id) || id < 1 || !input.success)
+      return c.text(
+        "登录用户名需为 3 至 32 位小写字母、数字、下划线或短横线",
+        400,
+      );
+    const result = await renameAccount(db, id, input.data.username);
+    if (result === "duplicate") return c.text("登录用户名已被占用", 409);
+    return result === "ok" ? c.json({ ok: true }) : c.text("用户不存在", 404);
   });
   app.get("/api/admin/users/:id/token", async (c) => {
     const id = Number(c.req.param("id"));

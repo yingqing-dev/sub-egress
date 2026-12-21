@@ -7,7 +7,9 @@ import {
   addAccount,
   updateAccount,
   addKey,
+  finishTicket,
   updateKey,
+  renameApiKey,
   keysFor,
   revokeKeys,
   removeKey,
@@ -133,7 +135,7 @@ export async function identify(db: DB, context: Web, localUser?: number) {
   return { id: key.owner, method };
 }
 export async function revoke(db: DB, id: number) {
-  await revokeKeys(db, { owner: id, kinds: ["session", "api"] });
+  await revokeKeys(db, { owner: id, kinds: ["session", "api", "ticket"] });
 }
 export function auth(app: Service, db: DB, config: AuthConfig) {
   app.use("/api/*", async (context, next) => {
@@ -185,6 +187,38 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       setup.ready();
       return session(db, context, id);
     });
+  const ticketDigest = (value: string) =>
+    digest(`ticket:${config.origin}:${value}`);
+  app.post("/api/auth/ticket", async (context) => {
+    if (
+      context.req.header("origin") !== config.origin ||
+      context.req.header("authorization")
+    )
+      return context.text("请从本站登录", 403);
+    const input = z
+      .object({
+        ticket: z.string().regex(/^[0-9a-f]{48}$/),
+        confirm: z.boolean(),
+      })
+      .strict()
+      .safeParse(await body(context));
+    const invalid = () =>
+      context.text("链接无效、已使用或已过期，请联系管理员重新签发。", 401);
+    if (!input.success) return invalid();
+    const [ticket] = await keysFor(db, {
+      kinds: ["ticket"],
+      key: ticketDigest(input.data.ticket),
+      valid: true,
+    });
+    if (!ticket || ticket.used) return invalid();
+    const [account] = await accounts(db, { id: ticket.owner, active: true });
+    if (!account) return invalid();
+    if (!input.data.confirm)
+      return context.json({ username: account.username });
+    if (!(await finishTicket(db, account.id, ticket.id, true)).length)
+      return invalid();
+    return session(db, context, account.id);
+  });
   app.post("/api/auth/login", async (context) => {
     const input = z
       .object({
@@ -245,6 +279,74 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     context.set("method", identity.method);
     await next();
   });
+  const ticketPath = "/api/admin/users/:id/tickets";
+  app.use("/api/admin/users/:id/tickets/*", async (context, next) => {
+    if (context.get("method") !== "session")
+      return context.text("请使用管理员会话", 403);
+    await next();
+  });
+  app.post(ticketPath, async (context) => {
+    if (
+      context.get("method") !== "session" ||
+      context.req.header("origin") !== config.origin
+    )
+      return context.text("请使用本站管理员会话", 403);
+    const owner = Number(context.req.param("id"));
+    if (
+      !Number.isSafeInteger(owner) ||
+      !(await accounts(db, { id: owner, active: true })).length
+    )
+      return context.text("账号不存在或已停用", 404);
+    const raw = token();
+    const expires = new Date(Date.now() + 300000);
+    await addKey(db, {
+      owner,
+      name: String(context.get("account").id),
+      kind: "ticket",
+      key: ticketDigest(raw),
+      expires,
+    });
+    return context.json({
+      url: `${config.origin}/login?ticket=${raw}`,
+      expires,
+    });
+  });
+  app.get(ticketPath, async (context) => {
+    const owner = Number(context.req.param("id"));
+    if (!Number.isSafeInteger(owner)) return context.text("账号无效", 400);
+    const rows = await keysFor(db, {
+      owner,
+      kinds: ["ticket", "revoked-ticket"],
+    });
+    return context.json(
+      rows
+        .sort((a, b) => b.id - a.id)
+        .map(({ id, name, kind, created, expires, used }) => ({
+          id,
+          issuer: name,
+          created,
+          expires,
+          used,
+          revoked: kind === "revoked-ticket",
+        })),
+    );
+  });
+  app.delete(`${ticketPath}/:ticket`, async (context) => {
+    const owner = Number(context.req.param("id")),
+      id = Number(context.req.param("ticket"));
+    if (
+      context.req.header("origin") !== config.origin ||
+      context.get("method") !== "session"
+    )
+      return context.text("请使用本站管理员会话", 403);
+    if (
+      !Number.isSafeInteger(owner) ||
+      !Number.isSafeInteger(id) ||
+      !(await finishTicket(db, owner, id, false)).length
+    )
+      return context.text("链接已失效", 409);
+    return context.json({ ok: true });
+  });
   app.put("/api/theme", async (context) => {
     const input = z
       .object({ theme: z.enum(["dark", "light", "system"]) })
@@ -286,6 +388,12 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     if (!input.success) return context.text("密码需为 12 至 256 个字符", 400);
     if (
       id === me.id &&
+      !me.password &&
+      (await keysFor(db, { owner: id, kinds: ["passkey"] })).length
+    )
+      return context.text("请使用通行密钥验证后设置密码。", 403);
+    if (
+      id === me.id &&
       me.password &&
       !(await verifyPassword(me.password, input.data.old ?? ""))
     )
@@ -294,10 +402,29 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
     await resetPassword(db, id, password);
     return id === me.id ? session(db, context, id) : context.json({ ok: true });
   });
+  const apiName = z.string().trim().min(1).max(64);
+  app.put("/api/security/api/:key", async (context) => {
+    const key = Number(context.req.param("key"));
+    const input = z
+      .object({ name: apiName })
+      .strict()
+      .safeParse(await body(context));
+    if (!input.success || !Number.isSafeInteger(key) || key < 1)
+      return context.text("令牌编号无效或名称不在 1 至 64 个字符内", 400);
+    const rows = await renameApiKey(
+      db,
+      context.get("account").id,
+      key,
+      input.data.name,
+    );
+    return rows.length
+      ? context.json({ ok: true })
+      : context.text("个人访问令牌不存在", 404);
+  });
   app.post("/api/security/api", async (context) => {
     const input = z
       .object({
-        name: z.string().trim().min(1).max(64),
+        name: apiName,
         days: z.number().int().min(1).max(3650),
       })
       .safeParse(await body(context));

@@ -4,6 +4,7 @@ import {
   BookOpen,
   CornerDownLeft,
   LogOut,
+  Monitor,
   Moon,
   PanelLeft,
   RadioTower,
@@ -22,9 +23,24 @@ import {
   type Component,
 } from "vue";
 import { useRouter } from "vue-router";
+import {
+  PopoverRoot,
+  PopoverTrigger,
+  PopoverPortal,
+  PopoverContent,
+} from "reka-ui";
+import { useQueryClient } from "@tanstack/vue-query";
+import type { Workspace } from "@egress/contracts";
 import Modal from "@egress/ui/Modal.vue";
-import Login from "./Login.vue";
-import { logout, pages, request, useUI, useWorkspace } from "./state";
+import AccountAvatar from "./AccountAvatar.vue";
+import {
+  loginTicket,
+  logout,
+  pages,
+  request,
+  useUI,
+  useWorkspace,
+} from "./state";
 
 const ui = useUI();
 const router = useRouter();
@@ -40,32 +56,95 @@ function shortcut(event: KeyboardEvent) {
 }
 window.addEventListener("keydown", shortcut);
 onUnmounted(() => window.removeEventListener("keydown", shortcut));
-const { data, error, isFetching, refetch } = useWorkspace();
+const { data, error, refetch } = useWorkspace();
+const unauthorized = computed(
+  () => error.value && "status" in error.value && error.value.status === 401,
+);
+watch(
+  [router.currentRoute, unauthorized, data],
+  ([route, denied, model]) => {
+    if (!route.matched.length || route.path === "/setup" || loginTicket.value)
+      return;
+    if (denied) {
+      if (route.path !== "/login") {
+        if (route.path !== "/")
+          sessionStorage.setItem("loginReturn", route.fullPath);
+        void router.replace("/login");
+      }
+      return;
+    }
+    if (!model) return;
+    const back = sessionStorage.getItem("loginReturn");
+    sessionStorage.removeItem("loginReturn");
+    if (route.path !== "/" && route.path !== "/login") return;
+    if (back && /^\/(?!\/)/.test(back) && !back.includes("\\")) {
+      const target = router.resolve(back);
+      if (target.name && !["/login", "/setup", "/"].includes(target.path)) {
+        void router.replace(target.fullPath);
+        return;
+      }
+    }
+    if (route.path === "/login") void router.replace("/");
+  },
+  { immediate: true },
+);
 type Destination = {
   url: string;
   label: string;
   icon: Component;
   section: string;
 };
-const choices = ["system", "light", "dark"] as const;
+const themes = {
+  system: { label: "跟随系统", icon: Monitor },
+  light: { label: "浅色模式", icon: Sun },
+  dark: { label: "深色模式", icon: Moon },
+};
+type Theme = keyof typeof themes;
+const client = useQueryClient();
+const themeOpen = ref(false),
+  savingTheme = ref(false),
+  themeError = ref("");
+const stored = localStorage.getItem("mode");
+const localTheme = ref<Theme>(
+  stored === "dark" || stored === "light" ? stored : "system",
+);
+const theme = computed(() => data.value?.theme ?? localTheme.value);
 const media = matchMedia("(prefers-color-scheme:dark)");
+const systemDark = ref(media.matches);
 function syncTheme() {
-  ui.dark =
-    data.value?.theme === "system"
-      ? media.matches
-      : data.value?.theme === "dark";
+  systemDark.value = media.matches;
 }
 media.addEventListener("change", syncTheme);
-watch(() => data.value?.theme, syncTheme, { immediate: true });
-async function cycle() {
-  const theme =
-    choices[(choices.indexOf(data.value?.theme ?? "system") + 1) % 3];
-  await request("theme", "PUT", { theme });
-  await refetch();
+onUnmounted(() => media.removeEventListener("change", syncTheme));
+async function saveTheme(choice: Theme) {
+  if (savingTheme.value) return;
+  if (choice === data.value?.theme) {
+    themeOpen.value = false;
+    return;
+  }
+  savingTheme.value = true;
+  themeError.value = "";
+  try {
+    await request("theme", "PUT", { theme: choice });
+    await client.cancelQueries({ queryKey: ["workspace"] });
+    client.setQueryData<Workspace>(
+      ["workspace"],
+      (current) => current && { ...current, theme: choice },
+    );
+    localTheme.value = choice;
+    themeOpen.value = false;
+  } catch {
+    themeError.value = "主题保存失败，请稍后重试。";
+  } finally {
+    savingTheme.value = false;
+  }
 }
+watch(theme, (value) => localStorage.setItem("mode", value));
 watchEffect(() => {
-  document.documentElement.classList.toggle("dark", ui.dark);
-  localStorage.setItem("mode", ui.dark ? "dark" : "light");
+  document.documentElement.classList.toggle(
+    "dark",
+    theme.value === "system" ? systemDark.value : theme.value === "dark",
+  );
 });
 const destinations = computed(() => {
   const visible: Destination[] = [];
@@ -125,7 +204,14 @@ function paletteKeys(event: KeyboardEvent) {
 </script>
 
 <template>
-  <Login v-if="error && 'status' in error && error.status === 401" />
+  <RouterView v-if="$route.path === '/login' || $route.path === '/setup'" />
+  <div
+    v-else-if="unauthorized || (!data && !error)"
+    class="appLoading"
+    role="status"
+  >
+    正在加载…
+  </div>
   <div v-else class="shell" :class="{ compact: ui.compact }">
     <aside>
       <div class="brand">
@@ -207,19 +293,67 @@ function paletteKeys(event: KeyboardEvent) {
         <RouterLink to="/docs"><BookOpen /><span>接口文档</span></RouterLink>
       </nav>
       <footer>
-        <button @click="cycle" aria-label="切换主题">
-          <Sun v-if="ui.dark" /><Moon v-else /><span>{{
-            data?.theme === "system"
-              ? "跟随系统"
-              : ui.dark
-                ? "深色模式"
-                : "浅色模式"
-          }}</span>
-        </button>
+        <PopoverRoot v-model:open="themeOpen" @update:open="themeError = ''">
+          <PopoverTrigger as-child>
+            <button
+              :disabled="!data"
+              :aria-label="`选择主题，当前${themes[theme].label}`"
+              :title="themes[theme].label"
+            >
+              <component :is="themes[theme].icon" /><span>{{
+                themes[theme].label
+              }}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              side="top"
+              align="start"
+              :side-offset="6"
+              :collision-padding="10"
+              aria-label="外观主题"
+              style="z-index: 120"
+            >
+              <div class="themeCards" :aria-busy="savingTheme">
+                <button
+                  v-for="(option, value) in themes"
+                  :key="value"
+                  class="themeCard"
+                  :aria-label="option.label"
+                  :aria-pressed="theme === value"
+                  :disabled="savingTheme"
+                  @click="saveTheme(value)"
+                >
+                  <span
+                    class="themePreview"
+                    :class="value"
+                    aria-hidden="true"
+                  ></span>
+                  <span>{{
+                    value === "system" ? "系统" : option.label.slice(0, 2)
+                  }}</span>
+                </button>
+                <p v-if="themeError" role="alert">{{ themeError }}</p>
+              </div>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <div class="person">
-          <b>{{ data?.me.username[0]?.toUpperCase() }}</b>
+          <RouterLink
+            to="/security/profile"
+            class="avatarLink"
+            title="个人资料"
+            aria-label="个人资料"
+            active-class=""
+            exact-active-class=""
+          >
+            <AccountAvatar
+              :username="data?.me.displayName || data?.me.username || ''"
+              :url="data?.me.avatarUrl"
+            />
+          </RouterLink>
           <span
-            >{{ data?.me.username
+            >{{ data?.me.displayName || data?.me.username
             }}<small>{{
               data?.me.role === "admin" ? "管理员" : "成员"
             }}</small></span
@@ -240,9 +374,6 @@ function paletteKeys(event: KeyboardEvent) {
         <h1>{{ $route.name }}</h1>
         <button class="mobileLogout" @click="logout" aria-label="退出登录">
           <LogOut />
-        </button>
-        <button aria-label="刷新" title="刷新工作台" @click="refetch()">
-          <RefreshCw :class="{ 'animate-spin': isFetching }" />
         </button>
       </header>
       <section v-if="error" class="appState errorState">
@@ -273,6 +404,94 @@ function paletteKeys(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.themeCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(209px, calc(100vw - 20px));
+  padding: 8px;
+  gap: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow:
+    0 8px 24px #0b20451c,
+    0 2px 6px #0b20450a;
+}
+.themeCards p {
+  grid-column: 1/-1;
+  font-size: 12px;
+}
+.themeCard {
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: stretch;
+  gap: 5px;
+  padding: 4px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.themeCard:hover {
+  background: var(--bg);
+}
+.themeCard[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+.themeCard:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.themePreview {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.55;
+  border-radius: 7px;
+  background: #f0f3f9;
+}
+.themePreview::before,
+.themePreview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#4676ec 0 0) 5% 25%/18% 10% no-repeat,
+    linear-gradient(#94a3bb75 0 0) 5% 47%/18% 6% no-repeat,
+    linear-gradient(#94a3bb75 0 0) 5% 64%/18% 6% no-repeat,
+    linear-gradient(#8493ad 0 0) 46% 17%/28% 7% no-repeat,
+    linear-gradient(var(--panel) 0 0) 85% 60%/60% 52% no-repeat,
+    linear-gradient(90deg, var(--panel) 26%, var(--canvas) 26%);
+}
+.themePreview::before {
+  --panel: white;
+  --canvas: #e7edf7;
+}
+.themePreview::after {
+  --panel: #253248;
+  --canvas: #101a2c;
+}
+.themePreview.light::after {
+  display: none;
+}
+.themePreview.system::after {
+  clip-path: polygon(60% 0, 100% 0, 100% 100%, 40% 100%);
+}
+.avatarLink {
+  flex: 0 0 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+.avatarLink:hover {
+  outline: 2px solid var(--accent);
+}
+.person > span {
+  text-overflow: ellipsis;
+}
 .palette {
   display: grid;
   gap: 13px;

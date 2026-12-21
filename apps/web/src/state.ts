@@ -24,14 +24,17 @@ export const pages = [
   ["/admin/users", "用户管理", Users, "平台管理"],
   ["/admin/sources", "共享数据源", Boxes],
   ["/admin/rules", "全局设置", SlidersHorizontal],
-  ["/security/tokens", "账号安全", ShieldCheck, "账户"],
+  ["/security/profile", "个人账号", ShieldCheck, "账户"],
 ] as const;
 export const securityTabs = [
-  ["tokens", "订阅与 API 密钥"],
+  ["profile", "个人资料"],
+  ["tokens", "订阅与访问令牌"],
   ["password", "密码"],
   ["passkeys", "通行密钥"],
   ["oauth", "第三方登录"],
 ] as const;
+import { shallowRef } from "vue";
+export const loginTicket = shallowRef("");
 export function useOptions() {
   return useQuery({
     queryKey: ["auth-options"],
@@ -49,17 +52,27 @@ export function useOptions() {
 }
 export async function logout() {
   await request("auth/logout", "POST");
-  location.replace("/");
+  sessionStorage.removeItem("loginReturn");
+  location.replace("/login");
 }
 export function cloneValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 export const useUI = defineStore("ui", {
   state: () => ({
-    dark: localStorage.getItem("mode") === "dark",
     compact: false,
   }),
 });
+export function passkeyError(error: unknown) {
+  if (error instanceof Error && "status" in error) return error.message;
+  if (error instanceof Error && error.name === "NotAllowedError")
+    return "设备未完成验证，可能已取消、超时或没有匹配的通行密钥。";
+  if (error instanceof Error && error.name === "InvalidStateError")
+    return "设备上可能已有该通行密钥，请检查后重试。";
+  if (error instanceof Error && error.name === "SecurityError")
+    return "浏览器拒绝了验证请求，请检查当前网站地址。";
+  return "未能完成通行密钥操作，请检查网络和浏览器支持后重试。";
+}
 export async function request(
   path: string,
   method = "GET",
@@ -70,11 +83,17 @@ export async function request(
     body: JSON.stringify(body),
     headers: { "content-type": "application/json" },
   });
-  if (!r.ok)
-    throw Object.assign(
-      Error(r.status < 500 ? await r.text() : "请求处理失败"),
-      { status: r.status },
-    );
+  if (!r.ok) {
+    const id =
+      path.startsWith("auth/passkey/") && r.headers.get("X-Request-Id");
+    const message =
+      id && /^[0-9a-f-]{36}$/.test(id)
+        ? `${await r.text()}（排查编号：${id.slice(0, 8)}）`
+        : r.status < 500
+          ? await r.text()
+          : "请求处理失败";
+    throw Object.assign(Error(message), { status: r.status });
+  }
   return r.json();
 }
 export function useWorkspace() {
