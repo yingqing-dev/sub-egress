@@ -5,6 +5,22 @@ import { build } from "@egress/builders";
 import { subscriptionOptions } from "@egress/core";
 import { token } from "@egress/database";
 import type { ProxyConfig } from "@egress/contracts";
+
+it("FlClash 独立目标和旧版链接均按 FlClash 生成 YAML", () => {
+  const legacy = subscriptionOptions(
+    { target: "clash", client: "flclash" },
+    "",
+    "clash",
+  );
+  expect(legacy).toMatchObject({ client: "flclash", format: "clash" });
+  expect(subscriptionOptions({ target: "flclash" }, "Stash", "clash")).toEqual(
+    legacy,
+  );
+  expect(subscriptionOptions({ target: "clash" }, "FlClash", "clash")).toEqual(
+    legacy,
+  );
+});
+
 function render(nodes: ProxyConfig[], target: string, include = false) {
   const options = subscriptionOptions(
     { target, include_tailscale: String(include) },

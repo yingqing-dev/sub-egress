@@ -8,11 +8,13 @@ export function subscriptionOptions(
   const client =
     explicit && ["stash", "flclash", "clash"].includes(explicit)
       ? explicit
-      : target === "stash" || /stash/i.test(agent)
-        ? "stash"
-        : /flclash/i.test(agent)
-          ? "flclash"
-          : "clash";
+      : target === "flclash"
+        ? "flclash"
+        : target === "stash" || /stash/i.test(agent)
+          ? "stash"
+          : /flclash/i.test(agent)
+            ? "flclash"
+            : "clash";
   const format = ["sing-box", "singbox", "sb"].includes(target)
     ? "sing-box"
     : ["base64", "uri", "txt"].includes(target)
