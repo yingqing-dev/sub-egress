@@ -125,15 +125,14 @@ it("工作台不暴露令牌和节点密码，普通成员不能管理平台", a
     401,
   );
 });
-it("本地导入和修改规则后订阅即时更新", async () => {
+it("添加 SOCKS5 链接和修改规则后订阅即时更新", async () => {
   const post = await app.request("/api/sources", {
     method: "POST",
     body: JSON.stringify({
       name: "demo",
       shared: false,
       premium: true,
-      content:
-        "proxies: [{type: trojan, name: sample, server: test.invalid, port: 443}]",
+      links: [{ format: "socks5", url: "socks5://test.invalid:443#sample" }],
     }),
   });
   expect(post.status).toBe(200);

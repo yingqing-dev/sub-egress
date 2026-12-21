@@ -41,6 +41,15 @@ function uri(line: string) {
       (tag ?? "");
   }
   const u = new URL(line);
+  if (u.protocol === "socks5:")
+    return {
+      type: "socks5",
+      name: decodeURIComponent(u.hash.slice(1)) || u.hostname,
+      server: u.hostname.replace(/^\[|\]$/g, ""),
+      port: Number(u.port),
+      username: decodeURIComponent(u.username) || undefined,
+      password: decodeURIComponent(u.password) || undefined,
+    };
   const type = u.protocol === "hy2:" ? "hysteria2" : u.protocol.slice(0, -1);
   if (!["trojan", "ss", "vless", "hysteria2", "anytls"].includes(type))
     throw Error();
@@ -145,12 +154,32 @@ function normalize(input: unknown): Array<z.infer<typeof proxy>> {
       country_code: item.country_code ?? country(item.name),
     }));
 }
-export function parseSource(input: string) {
+export function parseSource(
+  input: string,
+  format: "auto" | "clash" | "sing-box" | "base64" | "socks5" = "auto",
+) {
   let text = input.trim();
-  if (/^[a-z0-9+/=_\s-]+$/i.test(text))
+  if (format === "socks5") {
+    if (!/^socks5:\/\//i.test(text)) throw Error("FORMAT_MISMATCH");
+    return normalize([uri(text)]);
+  }
+  const encoded = /^[a-z0-9+/=_\s-]+$/i.test(text);
+  if (format === "base64" && !encoded) throw Error("FORMAT_MISMATCH");
+  if ((format === "auto" || format === "base64") && encoded)
     text = Buffer.from(text, "base64").toString();
-  if (/^\w+:\/\//.test(text)) return normalize(text.split(/\s+/).map(uri));
-  const data = parse(text, { maxAliasCount: 0 });
+  if (
+    (format === "auto" || format === "base64") &&
+    /^\w+:\/\//.test(text.trim())
+  )
+    return normalize(text.trim().split(/\s+/).map(uri));
+  if (format === "base64") throw Error("FORMAT_MISMATCH");
+  const data =
+    format === "sing-box"
+      ? JSON.parse(text)
+      : parse(text, { maxAliasCount: 0 });
+  if (format === "clash") return normalize(data?.proxies ?? data);
+  if (format === "sing-box" && !Array.isArray(data?.outbounds))
+    throw Error("FORMAT_MISMATCH");
   if (Array.isArray(data?.outbounds))
     return normalize(
       data.outbounds

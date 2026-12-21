@@ -1,5 +1,80 @@
 import { afterEach, expect, it, spyOn } from "bun:test";
-import { download } from "./network";
+import { download, load } from "./network";
+import { newSource } from "@egress/contracts";
+
+it("订阅源只收格式匹配的链接，不接收文本、文件和重复地址", () => {
+  const draft = { name: "demo", shared: false, premium: false };
+  expect(
+    newSource.safeParse({ ...draft, content: "proxies: []" }).success,
+  ).toBe(false);
+  for (const url of [
+    "proxies: []",
+    '{"outbounds":[]}',
+    "file:///demo",
+    "http://example.invalid",
+    "socks5://example.invalid:1080",
+    "https://example.invalid\nhttps://two.invalid",
+  ]) {
+    expect(
+      newSource.safeParse({ ...draft, links: [{ format: "clash", url }] })
+        .success,
+    ).toBe(false);
+  }
+  const link = { format: "clash", url: source };
+  expect(newSource.safeParse({ ...draft, links: [link, link] }).success).toBe(
+    false,
+  );
+  expect(
+    newSource.safeParse({
+      ...draft,
+      links: [{ format: "socks5", url: "socks5://example.invalid" }],
+    }).success,
+  ).toBe(false);
+});
+
+it("同一来源按各自格式合并，SOCKS5 不发起下载", async () => {
+  const formats: string[] = [];
+  const result = await load(
+    [
+      { format: "clash", url: source },
+      { format: "sing-box", url: source + "/json" },
+      { format: "base64", url: source + "/encoded" },
+      { format: "socks5", url: "socks5://edge.invalid:1080#direct" },
+    ],
+    async (_, format) => {
+      formats.push(format!);
+      const text =
+        format === "clash"
+          ? "proxies: [{name: first, type: socks5, server: a.invalid, port: 1080}]"
+          : format === "sing-box"
+            ? JSON.stringify({
+                outbounds: [
+                  {
+                    tag: "second",
+                    type: "socks",
+                    server: "b.invalid",
+                    server_port: 1080,
+                  },
+                ],
+              })
+            : Buffer.from("socks5://c.invalid:1080#third").toString("base64");
+      return { text, usage: "" };
+    },
+  );
+  expect(formats).toEqual(["clash", "sing-box", "base64"]);
+  expect(result.proxies.map((p) => p.name)).toEqual([
+    "first",
+    "second",
+    "third",
+    "direct",
+  ]);
+  await expect(
+    load([{ format: "sing-box", url: source }], async () => ({
+      text: "proxies: []",
+      usage: "",
+    })),
+  ).rejects.toThrow();
+});
 
 const originalProxy = process.env.SUBSCRIPTION_SYNC_PROXY;
 const proxy = "http://proxy.invalid:8080";

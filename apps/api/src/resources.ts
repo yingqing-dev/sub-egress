@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { newSource, toggle } from "@egress/contracts";
+import {
+  newSource,
+  sourceFormat,
+  sourceLink,
+  sourceLinks,
+  toggle,
+} from "@egress/contracts";
 import {
   addFeed,
   changeFeed,
@@ -12,9 +18,33 @@ import {
 import { body, type Service } from "./auth";
 import { load, measure } from "./network";
 
+const isRemote = (source: Feed) =>
+  source.urls.some((link) => link.format !== "socks5");
+// 旧地址只按版本和位置引用，避免令牌回传。Reference saved links without returning secrets.
+const linkEdits = z
+  .array(
+    z.union([
+      sourceLink.strict(),
+      z.strictObject({
+        index: z.number().int().nonnegative(),
+        format: sourceFormat,
+      }),
+    ]),
+  )
+  .min(1)
+  .max(8);
+function resolveLinks(links: z.infer<typeof linkEdits>, source?: Feed) {
+  return sourceLinks.safeParse(
+    links.map((link) =>
+      "index" in link
+        ? { format: link.format, url: source?.urls[link.index]?.url }
+        : link,
+    ),
+  );
+}
 export async function refresh(db: DB, source: Feed, loader = load) {
   try {
-    const result = await loader(source.urls.join("\n"));
+    const result = await loader(source.urls);
     const previous = new Map(
       source.proxies.map((proxy) => [
         JSON.stringify([proxy.type, proxy.original_name ?? proxy.name]),
@@ -86,7 +116,7 @@ export function scheduler(db: DB) {
       const sources = await currentFeeds(db);
       for (const source of sources) {
         if (
-          source.urls.length &&
+          isRemote(source) &&
           Date.now() - (source.checked?.getTime() ?? 0) >= sync * 60000
         )
           await refresh(db, source);
@@ -123,16 +153,36 @@ function sourceFailure(error: unknown) {
       ))
   )
     return "未找到可用节点，请检查来源内容";
-  return "无法读取订阅，请检查 HTTPS 地址或配置格式";
+  return "无法读取订阅，请检查链接和所选格式";
 }
 export function resources(app: Service, db: DB) {
   app.post("/api/sources/probe", async (context) => {
-    const input = newSource
-      .pick({ content: true })
+    const input = z
+      .strictObject({
+        links: linkEdits,
+        id: z.number().int().positive().optional(),
+        revision: z.number().int().optional(),
+      })
       .safeParse(await body(context));
-    if (!input.success) return context.text("需要填写订阅内容", 400);
+    if (!input.success) return context.text("请填写有效的订阅链接", 400);
+    const { id, revision, links } = input.data;
+    let source: Feed | undefined;
+    if (id) {
+      const me = context.get("account");
+      [source] = await currentFeeds(db, id);
+      if (
+        !source ||
+        (source.owner === null ? me.role !== "admin" : source.owner !== me.id)
+      )
+        return context.text("无权限", 403);
+      if (source.revision !== revision)
+        return context.text("订阅源已更新，请刷新", 409);
+    }
+    const resolved = resolveLinks(links, source);
+    if (!resolved.success)
+      return context.text("链接无效或重复，请检查所选格式", 400);
     try {
-      const data = await load(input.data.content);
+      const data = await load(resolved.data);
       return context.json({
         count: data.proxies.length,
         quota: data.quota,
@@ -143,14 +193,14 @@ export function resources(app: Service, db: DB) {
     }
   });
   app.post("/api/sources", async (context) => {
-    const parsed = newSource.safeParse(await body(context));
+    const parsed = newSource.strict().safeParse(await body(context));
     if (!parsed.success) return context.text("订阅源格式错误", 400);
     const me = context.get("account"),
-      { name, premium, shared, content, grants } = parsed.data;
+      { name, premium, shared, links, grants } = parsed.data;
     if (shared && me.role !== "admin") return context.text("无权限", 403);
     let data;
     try {
-      data = await load(content);
+      data = await load(links);
     } catch (error) {
       return context.text(sourceFailure(error), 400);
     }
@@ -187,7 +237,7 @@ export function resources(app: Service, db: DB) {
     const sources = (await visible(db, me.id, true)).filter(
       (source) =>
         source.enabled &&
-        source.urls.length > 0 &&
+        isRemote(source) &&
         (source.owner === me.id ||
           (source.owner === null && me.role === "admin")),
     );
@@ -212,8 +262,7 @@ export function resources(app: Service, db: DB) {
     )
       return context.text("无权限", 403);
     if (context.req.method === "POST") {
-      if (!source.urls.length)
-        return context.text("此订阅源不支持远程刷新", 400);
+      if (!isRemote(source)) return context.text("此订阅源不支持远程刷新", 400);
       return (await refresh(db, source))
         ? context.json({ ok: true })
         : context.text("刷新失败，已保留原有节点", 409);
@@ -225,14 +274,21 @@ export function resources(app: Service, db: DB) {
       const input = newSource
         .omit({ shared: true })
         .merge(toggle)
+        .extend({ links: linkEdits, revision: z.number().int() })
         .partial()
+        .strict()
         .safeParse(await body(context));
       if (!input.success) return context.text("设置格式错误", 400);
-      const { content, grants, ...fields } = input.data;
+      const { links, revision, grants, ...fields } = input.data;
+      if ((links || revision !== undefined) && revision !== source.revision)
+        return context.text("订阅源已更新，请刷新", 409);
       changes = { ...fields, grants: source.owner === null ? grants : null };
-      if (content) {
+      if (links) {
+        const resolved = resolveLinks(links, source);
+        if (!resolved.success)
+          return context.text("链接无效或重复，请检查所选格式", 400);
         try {
-          Object.assign(changes, await load(content), { latency: {} });
+          Object.assign(changes, await load(resolved.data), { latency: {} });
         } catch {
           return context.text("配置无效，已保留原有节点", 400);
         }

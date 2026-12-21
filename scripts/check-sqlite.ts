@@ -81,8 +81,12 @@ try {
     .split(";")[0]!;
   const source = {
     name: "本地验证",
-    content:
-      "proxies: [{type: trojan, name: example, server: edge.invalid, port: 443, password: test-only}]",
+    links: [
+      {
+        format: "socks5",
+        url: "socks5://edge.invalid:443#example-subscription",
+      },
+    ],
     shared: false,
     premium: false,
   };

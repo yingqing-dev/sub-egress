@@ -247,7 +247,8 @@ function management(
         settings: me.settings,
         sources: sources.map((s) => ({
           ...s,
-          remote: s.urls.length > 0,
+          remote: s.urls.some((link) => link.format !== "socks5"),
+          formats: s.urls.map((link) => link.format),
           checked: s.checked?.toISOString() ?? null,
           subscribed:
             !s.disabled.includes(me.id) &&

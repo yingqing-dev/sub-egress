@@ -33,6 +33,13 @@ function uri(proxy: ProxyConfig) {
     : proxy.server;
   const end = "@" + host + ":" + proxy.port;
   const tag = "#" + encodeURIComponent(proxy.name);
+  if (proxy.type === "socks5") {
+    const auth =
+      proxy.username || proxy.password
+        ? `${encodeURIComponent(String(proxy.username ?? ""))}:${encodeURIComponent(String(proxy.password ?? ""))}@`
+        : "";
+    return `socks5://${auth}${host}:${proxy.port}${tag}`;
+  }
   if (proxy.type === "ss")
     return (
       "ss://" +

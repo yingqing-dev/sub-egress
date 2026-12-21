@@ -314,7 +314,10 @@ export async function importSnapshot(db: Postgres, input: unknown) {
       await tx.insert(feeds).values({
         name: s.name,
         urls:
-          s.url?.split(/\s+/).filter((url) => url.startsWith("https://")) ?? [],
+          s.url
+            ?.split(/\s+/)
+            .filter((url) => url.startsWith("https://"))
+            .map((url) => ({ url, format: "auto" as const })) ?? [],
         owner: s.is_shared ? null : account(s.owner_user_id),
         premium: s.tier === "premium",
         enabled: s.enabled,

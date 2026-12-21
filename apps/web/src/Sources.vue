@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { SwitchRoot, SwitchThumb } from "reka-ui";
 import {
@@ -16,7 +16,13 @@ import {
   Trash2,
 } from "@lucide/vue";
 import { z } from "zod";
-import type { Workspace } from "@egress/contracts";
+import {
+  sourceFormat,
+  sourceLink,
+  type SourceLink,
+  type Workspace,
+} from "@egress/contracts";
+import FieldSelect from "@egress/ui/FieldSelect.vue";
 import Modal from "@egress/ui/Modal.vue";
 import { request, useSave } from "./state";
 
@@ -30,7 +36,7 @@ const editing = ref<Source>(),
   confirm = ref(false),
   pending = ref("");
 const name = ref(""),
-  content = ref(""),
+  links = ref<(SourceLink & { index?: number; key: number })[]>([]),
   premium = ref(false),
   limited = ref(false),
   grants = ref<number[]>([]);
@@ -42,6 +48,44 @@ const notice = ref<{ kind: "success" | "error" | "info"; text: string }>();
 const syncingAll = ref(false);
 const added = ref(false);
 const router = useRouter();
+let linkKey = 0;
+const labels = {
+  clash: "Clash",
+  "sing-box": "Sing-box",
+  base64: "Base64",
+  socks5: "SOCKS5",
+  auto: "自动识别",
+};
+function addLink() {
+  links.value.push({ key: ++linkKey, format: "clash", url: "" });
+}
+const addresses = computed(() =>
+  links.value.map(({ format, index, url }) =>
+    index !== undefined && !url.trim()
+      ? { format, index }
+      : { format, url: url.trim() },
+  ),
+);
+function validateLinks() {
+  const seen = new Set<string>();
+  for (const [i, link] of addresses.value.entries()) {
+    if (!("url" in link) || link.url === undefined) continue;
+    if (!sourceLink.safeParse(link).success) {
+      error.value = `第 ${i + 1} 条地址请填写有效的 ${link.format === "socks5" ? "socks5:// 主机和端口" : "HTTPS 订阅链接"}`;
+      return false;
+    }
+    if (seen.has(link.url)) {
+      error.value = `第 ${i + 1} 条地址重复`;
+      return false;
+    }
+    seen.add(link.url);
+  }
+  return true;
+}
+watch(addresses, resetForm);
+watch(show, (open) => {
+  if (!open) links.value = [];
+});
 if (!props.shared && useRoute().query.add === "1") {
   edit();
   void router.replace("/sources");
@@ -133,7 +177,14 @@ function resetForm() {
 function edit(source?: Source) {
   editing.value = source;
   name.value = source?.name ?? "";
-  content.value = "";
+  links.value =
+    source?.formats.map((format, index) => ({
+      format,
+      index,
+      url: "",
+      key: ++linkKey,
+    })) ?? [];
+  if (!links.value.length) addLink();
   premium.value = source?.premium ?? false;
   limited.value = !!source?.grants;
   grants.value = [...(source?.grants ?? [])];
@@ -164,7 +215,6 @@ async function mutate(
     added.value = path === "sources" && method === "POST" && !props.shared;
     show.value = false;
     confirm.value = false;
-    content.value = "";
     notify(success);
   } catch (failure) {
     const message = failure instanceof Error ? failure.message : "请求失败";
@@ -175,7 +225,8 @@ async function mutate(
   }
 }
 async function preview() {
-  if (!content.value.trim() || pending.value) return;
+  if (pending.value || !validateLinks()) return;
+  const submitted = addresses.value;
   pending.value = "probe";
   probe.value = undefined;
   try {
@@ -186,8 +237,13 @@ async function preview() {
         quota: z.object({ used: z.number(), total: z.number() }).nullable(),
       })
       .parse(
-        await request("sources/probe", "POST", { content: content.value }),
+        await request("sources/probe", "POST", {
+          links: submitted,
+          id: editing.value?.id,
+          revision: editing.value?.revision,
+        }),
       );
+    if (submitted !== addresses.value) return;
     probe.value = {
       ok: true,
       text:
@@ -197,6 +253,7 @@ async function preview() {
           : ""),
     };
   } catch (failure) {
+    if (submitted !== addresses.value) return;
     probe.value = {
       ok: false,
       text: failure instanceof Error ? failure.message : "配置解析失败",
@@ -245,13 +302,21 @@ function submit() {
     return;
   }
   const source = editing.value;
+  if (!validateLinks()) return;
+  const unchanged =
+    source &&
+    source.formats.length === addresses.value.length &&
+    addresses.value.every(
+      (link, i) => link.index === i && link.format === source.formats[i],
+    );
   return mutate(
     source ? "sources/" + source.id : "sources",
     {
       name: label,
       premium: premium.value,
-      shared: props.shared,
-      content: content.value.trim() || undefined,
+      shared: source ? undefined : props.shared,
+      revision: source?.revision,
+      links: unchanged ? undefined : addresses.value,
       grants: props.shared && limited.value ? grants.value : null,
     },
     source ? "PUT" : "POST",
@@ -405,6 +470,9 @@ function remove() {
                 <span>{{ source.shared ? "平台共享" : "私有" }}</span>
                 <i></i>
                 <span>{{ source.count }} 个节点</span>
+                <span v-if="source.formats.length"
+                  >{{ source.formats.length }} 条链接</span
+                >
               </div>
             </div>
             <div v-if="canManage(source)" class="cardSwitch">
@@ -457,14 +525,15 @@ function remove() {
                     ? "同步失败，保留上次节点"
                     : source.remote
                       ? "同步正常"
-                      : "本地配置"
+                      : source.formats.length
+                        ? "SOCKS5"
+                        : "示例节点"
               }}
             </span>
             <small v-if="source.remote">
               {{ source.status === "error" ? "上次成功" : "最近同步" }}
               {{ checkedAt(source.checked) }}
             </small>
-            <small v-else>直接保存在数据库中的节点配置</small>
           </div>
 
           <div v-if="usage(source)" class="quotaBlock">
@@ -534,7 +603,7 @@ function remove() {
           {{
             search
               ? "换一个关键词，或调整上方启用状态筛选。"
-              : "添加 HTTPS 订阅地址或本地 Clash / Sing-box 配置。"
+              : "添加 HTTPS 订阅链接或 SOCKS5 代理链接。"
           }}
         </p>
         <button v-if="!search" class="uiBtn primary" @click="edit()">
@@ -548,8 +617,8 @@ function remove() {
       :title="editing ? '编辑订阅源' : '添加订阅源'"
       :description="
         editing
-          ? '留空订阅内容会保留现有节点，只更新名称、级别或授权。'
-          : '支持 HTTPS 订阅地址、Clash YAML、Sing-box JSON、Base64 和节点 URI。'
+          ? '已保存的地址不会显示，留空保留原链接。'
+          : '每条链接单独选择来源格式，最多添加 8 条。'
       "
       size="lg"
     >
@@ -564,61 +633,87 @@ function remove() {
             autocomplete="off"
           />
         </label>
-        <label class="field">
-          <span
-            >订阅地址或配置
-            <small>{{ editing ? "留空保留原有节点" : "必填" }}</small></span
-          >
-          <textarea
-            v-model="content"
-            rows="7"
-            :required="!editing"
-            placeholder="https://example.com/subscribe&#10;也可以直接粘贴 Clash YAML、Sing-box JSON 或节点 URI"
-            @input="
-              probe = undefined;
-              error = '';
-            "
-          ></textarea>
-          <small class="hint"
-            >多个 HTTPS 地址可分行填写。请勿向他人透露订阅内容。</small
-          >
-        </label>
-        <div class="probeRow">
+        <div class="sourceLinks">
+          <div class="linkHeader">
+            <strong>订阅地址</strong>
+            <button
+              type="button"
+              class="addLink"
+              :disabled="!!pending"
+              @click="preview"
+            >
+              <RefreshCw v-if="pending === 'probe'" class="spin" /><CheckCircle2
+                v-else
+              />检查链接
+            </button>
+            <button
+              type="button"
+              class="addLink"
+              :disabled="links.length >= 8"
+              @click="addLink"
+            >
+              <Plus />添加地址
+            </button>
+          </div>
+          <div class="linkRow" v-for="(link, i) in links" :key="link.key">
+            <FieldSelect
+              v-model="link.format"
+              :label="`地址 ${i + 1} 的格式`"
+              :options="sourceFormat.options"
+              :labels="labels"
+            />
+            <input
+              type="url"
+              v-model="link.url"
+              :aria-label="`订阅地址 ${i + 1}`"
+              :required="link.index === undefined"
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="
+                link.index !== undefined
+                  ? `已保存地址 ${link.index + 1} · 留空保留`
+                  : link.format === 'socks5'
+                    ? 'socks5://host:1080'
+                    : 'https://example.com/subscribe'
+              "
+            />
+            <button
+              type="button"
+              class="iconBtn"
+              :aria-label="`移除地址 ${i + 1}`"
+              :disabled="links.length === 1"
+              @click="links.splice(i, 1)"
+            >
+              <Trash2 />
+            </button>
+          </div>
+        </div>
+        <p v-if="probe" class="notice" :class="probe.ok ? '' : 'error'">
+          <CheckCircle2 v-if="probe.ok" /><AlertCircle v-else />{{ probe.text }}
+        </p>
+        <div class="tierRow">
           <button
             type="button"
-            class="uiBtn"
-            :disabled="!content.trim() || !!pending"
-            @click="preview"
+            class="tierTag"
+            :aria-pressed="premium"
+            @click="premium = !premium"
           >
-            <RefreshCw v-if="pending === 'probe'" class="spin" /><CheckCircle2
-              v-else
-            />检查配置
+            <Check v-if="premium" /><Plus v-else />高级节点
           </button>
-          <p v-if="probe" class="notice" :class="probe.ok ? '' : 'error'">
-            <CheckCircle2 v-if="probe.ok" /><AlertCircle v-else />{{
-              probe.text
-            }}
-          </p>
+          <small>{{
+            premium
+              ? "已归入精选高级，不参与普通节点自动优选。"
+              : "未选中时参与普通节点自动优选。"
+          }}</small>
         </div>
-        <div class="formGrid">
-          <div class="settingRow">
-            <div>
-              <strong>高级节点</strong>
-              <small>归入精选高级，不进入普通节点自动优选。</small>
-            </div>
-            <SwitchRoot aria-label="高级节点" v-model="premium"
-              ><SwitchThumb
-            /></SwitchRoot>
+        <div v-if="shared" class="settingRow">
+          <div>
+            <strong>仅指定成员可见</strong>
+            <small>关闭时所有成员都可订阅该共享源。</small>
           </div>
-          <div v-if="shared" class="settingRow">
-            <div>
-              <strong>仅指定成员可见</strong>
-              <small>关闭时所有成员都可订阅该共享源。</small>
-            </div>
-            <SwitchRoot aria-label="仅指定成员可见" v-model="limited"
-              ><SwitchThumb
-            /></SwitchRoot>
-          </div>
+          <SwitchRoot aria-label="仅指定成员可见" v-model="limited"
+            ><SwitchThumb
+          /></SwitchRoot>
         </div>
         <div v-if="shared && limited" class="memberPicker">
           <span>可见成员</span>
@@ -850,17 +945,94 @@ function remove() {
 .sourceEmpty {
   margin-top: 18px;
 }
-.probeRow {
+#sourceForm {
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sourceLinks {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.linkHeader,
+.tierRow,
+.tierTag,
+.addLink {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  font-size: 13px;
+}
+.linkHeader {
+  gap: 12px;
   flex-wrap: wrap;
 }
-.probeRow .notice {
-  margin: 0;
+.linkHeader strong {
+  margin-right: auto;
 }
-.probeRow .uiBtn {
-  flex: none;
+.addLink {
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 30px;
+}
+.addLink:hover {
+  text-decoration: underline;
+}
+.linkRow {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+}
+.linkRow input {
+  min-width: 0;
+}
+.linkRow :deep(.fieldSelect) {
+  width: 100%;
+  justify-content: space-between;
+}
+.linkRow button:disabled,
+.addLink:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tierRow {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tierTag {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--bg);
+  padding: 7px 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.tierTag:hover {
+  border-color: var(--accent);
+}
+.tierTag[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.tierTag svg,
+.addLink svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 560px) {
+  .linkRow {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+  .linkRow input {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .linkRow + .linkRow {
+    border-top: 1px solid var(--edge);
+    padding-top: 10px;
+  }
 }
 .settingRow {
   display: flex;

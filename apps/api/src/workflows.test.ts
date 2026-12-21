@@ -205,8 +205,9 @@ for (const engine of ["SQLite", "PostgreSQL"])
         premium: false,
         grants: [2],
         name: "shared",
-        content:
-          "proxies: [{type: trojan, name: shared-test, server: edge.invalid, port: 443}]",
+        links: [
+          { format: "socks5", url: "socks5://edge.invalid:443#shared-test" },
+        ],
       };
       expect((await member.request("/api/sources", json(data))).status).toBe(
         403,
@@ -216,6 +217,21 @@ for (const engine of ["SQLite", "PostgreSQL"])
         await (await member.request("/api/workspace")).json(),
       );
       const id = model.sources.find((source) => source.name === "shared")!.id;
+      const path = "/api/sources/" + id;
+      const saved = { revision: 0, links: [{ format: "socks5", index: 0 }] };
+      expect(
+        (await member.request("/api/sources/probe", json({ ...saved, id })))
+          .status,
+      ).toBe(403);
+      expect(
+        (await admin.request("/api/sources/probe", json({ ...saved, id }))).ok,
+      ).toBe(true);
+      expect(
+        (await admin.request(path, json({ content: "proxies: []" }, "PUT")))
+          .status,
+      ).toBe(400);
+      expect((await admin.request(path, json(saved, "PUT"))).ok).toBe(true);
+      expect((await admin.request(path, json(saved, "PUT"))).status).toBe(409);
       expect(await includes()).toBe(true);
       expect(
         (await member.request("/api/sources/" + id, { method: "DELETE" }))
@@ -245,7 +261,10 @@ for (const engine of ["SQLite", "PostgreSQL"])
     });
     it("多地址同步去重、配额统计、失败回退和并发更新保护", async () => {
       const data = await load(
-        "https://one.invalid\nhttps://two.invalid",
+        [
+          { format: "clash", url: "https://one.invalid" },
+          { format: "clash", url: "https://two.invalid" },
+        ],
         async () => ({
           text: "proxies: [{type: trojan, name: example, server: node.invalid, port: 443}, {type: trojan, name: 剩余流量, server: node.invalid, port: 443}]",
           usage: "upload=5; download=25; total=100; expire=1900000000",

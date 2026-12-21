@@ -14,7 +14,7 @@ import { eq, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
 import * as lite from "./sqlite";
 export { openSQLite } from "./sqlite";
 import { randomBytes } from "node:crypto";
-import type { Workspace, ProxyConfig } from "@egress/contracts";
+import type { Workspace, ProxyConfig, SourceLink } from "@egress/contracts";
 const jsonb = customType<{ data: unknown }>({
   dataType: () => "jsonb",
   toDriver: (value) => sql`${JSON.stringify(value)}::text::jsonb`,
@@ -53,7 +53,7 @@ export const feeds = pgTable("feeds", {
   grants: jsonb().$type<number[]>(),
   disabled: jsonb().$type<number[]>().default([]).notNull(),
   proxies: jsonb().$type<ProxyConfig[]>().notNull(),
-  urls: jsonb().$type<string[]>().notNull().default([]),
+  urls: jsonb().$type<SourceLink[]>().notNull().default([]),
   checked: timestamp({ mode: "date" }),
   removed: timestamp({ mode: "date" }),
   status: text().notNull().default("local"),
@@ -91,7 +91,11 @@ const schema = `
  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS password text, ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT 'system';
  CREATE TABLE IF NOT EXISTS credentials(id serial PRIMARY KEY,owner integer NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,kind text NOT NULL,key text NOT NULL UNIQUE,name text NOT NULL,secret text,counter int NOT NULL DEFAULT 0,expires timestamp,used timestamp,created timestamp NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS credentials_owner ON credentials(owner,kind);
- ALTER TABLE feeds ADD COLUMN IF NOT EXISTS urls jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS checked timestamp, ADD COLUMN IF NOT EXISTS removed timestamp, ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'local', ADD COLUMN IF NOT EXISTS latency jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;`;
+ ALTER TABLE feeds ADD COLUMN IF NOT EXISTS urls jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS checked timestamp, ADD COLUMN IF NOT EXISTS removed timestamp, ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'local', ADD COLUMN IF NOT EXISTS latency jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
+ UPDATE feeds SET urls = (
+   SELECT jsonb_agg(jsonb_build_object('url', value, 'format', 'auto') ORDER BY ordinality)
+   FROM jsonb_array_elements(urls) WITH ORDINALITY
+ ) WHERE jsonb_typeof(urls->0) = 'string';`;
 export async function openPostgres(config: SQL.PostgresOrMySQLOptions) {
   const client = new SQL({ ...config, adapter: "postgres" });
   const db = postgres(client);

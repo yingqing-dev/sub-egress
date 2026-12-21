@@ -2,7 +2,11 @@ import { lookup } from "node:dns/promises";
 import { connect, isIP } from "node:net";
 import { connect as secureConnect } from "node:tls";
 import ip from "ipaddr.js";
-import type { ProxyConfig } from "@egress/contracts";
+import {
+  sourceLinks,
+  type SourceLink,
+  type ProxyConfig,
+} from "@egress/contracts";
 import { parseSource } from "@egress/parsers";
 
 async function address(host: string) {
@@ -18,6 +22,7 @@ async function address(host: string) {
 }
 export async function download(
   raw: string,
+  format: SourceLink["format"] = "auto",
   redirects = 0,
 ): Promise<{ text: string; usage: string }> {
   const url = new URL(raw);
@@ -31,7 +36,12 @@ export async function download(
   const host = await address(url.hostname);
   const headers = {
     Host: url.host,
-    "User-Agent": "clash.meta/v1.19.29",
+    "User-Agent":
+      format === "sing-box"
+        ? "sing-box"
+        : format === "base64"
+          ? "v2rayN"
+          : "clash.meta/v1.19.29",
     "Accept-Encoding": "identity",
   };
   const pinned = new URL(url);
@@ -68,7 +78,7 @@ export async function download(
     await response.body?.cancel();
     const location = response.headers.get("location");
     if (location && [301, 302, 303, 307, 308].includes(response.status))
-      return download(new URL(location, url).href, redirects + 1);
+      return download(new URL(location, url).href, format, redirects + 1);
     throw Error();
   }
   if (!response.body) throw Error();
@@ -84,28 +94,21 @@ export async function download(
     usage: response.headers.get("subscription-userinfo") ?? "",
   };
 }
-export async function load(content: string, fetchSource = download) {
-  const raw = content.trim();
-  if (!/^https?:\/\//i.test(raw))
-    return {
-      urls: [],
-      proxies: parseSource(raw),
-      quota: null,
-      status: "local",
-      checked: new Date(),
-    };
-  const urls = [...new Set(raw.split(/\s+/))];
-  if (urls.length > 8 || urls.some((url) => !url.startsWith("https://")))
-    throw Error();
+export async function load(links: SourceLink[], fetchSource = download) {
+  const urls = sourceLinks.parse(links);
   const nodes = new Map<string, ProxyConfig>();
   let used = 0,
     total = 0,
     expire: number | undefined;
   let receivedQuota = false;
-  for (const url of urls) {
-    const { text, usage } = await fetchSource(url);
-    for (const proxy of parseSource(text)) {
+  for (const { url, format } of urls) {
+    const { text, usage } =
+      format === "socks5"
+        ? { text: url, usage: "" }
+        : await fetchSource(url, format);
+    for (const proxy of parseSource(text, format)) {
       if (
+        format !== "socks5" &&
         /流量|重置|到期|官网|最新地址|获取最新|注意:|通知|TG群|频道|不推荐|expire|traffic|reset|website|telegram|notice|info/i.test(
           proxy.name,
         )
@@ -135,7 +138,7 @@ export async function load(content: string, fetchSource = download) {
   return {
     urls,
     proxies: [...nodes.values()],
-    quota: { used, total, expire },
+    quota: receivedQuota ? { used, total, expire } : null,
     checked: new Date(),
     status: "healthy",
   };

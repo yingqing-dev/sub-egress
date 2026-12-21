@@ -7,6 +7,44 @@ export const member = z.object({
   created: z.string(),
   tokenSuffix: z.string().optional(),
 });
+export const sourceFormat = z.enum([
+  "clash",
+  "sing-box",
+  "base64",
+  "socks5",
+  "auto",
+]);
+export const sourceLink = z
+  .object({
+    format: sourceFormat,
+    url: z
+      .string()
+      .trim()
+      .min(1)
+      .max(8192)
+      .regex(/^[^\s\\]+$/),
+  })
+  .refine(({ format, url }) => {
+    if (!URL.canParse(url)) return false;
+    const address = new URL(url);
+    if (!address.hostname) return false;
+    if (format === "socks5")
+      return (
+        /^socks5:\/\//i.test(url) &&
+        Number(address.port) > 0 &&
+        !address.search &&
+        ["", "/"].includes(address.pathname)
+      );
+    return /^https:\/\//i.test(url) && !address.username && !address.password;
+  });
+export type SourceLink = z.infer<typeof sourceLink>;
+export const sourceLinks = z
+  .array(sourceLink)
+  .min(1)
+  .max(8)
+  .refine(
+    (links) => new Set(links.map((link) => link.url)).size === links.length,
+  );
 export const source = z.object({
   id: z.number(),
   name: z.string(),
@@ -15,6 +53,8 @@ export const source = z.object({
   premium: z.boolean(),
   count: z.number(),
   remote: z.boolean(),
+  formats: z.array(sourceFormat),
+  revision: z.number().int(),
   subscribed: z.boolean(),
   status: z.string(),
   checked: z.string().nullable(),
@@ -121,7 +161,7 @@ export const newSource = z.object({
   name: z.string().trim().min(1).max(64),
   shared: z.boolean(),
   premium: z.boolean(),
-  content: z.string().max(500000).min(1),
+  links: sourceLinks,
   grants: z.array(z.number().int().positive()).nullable().optional(),
 });
 export const keyInfo = z.object({

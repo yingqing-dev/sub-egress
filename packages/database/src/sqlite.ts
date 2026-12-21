@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import type { Workspace, ProxyConfig } from "@egress/contracts";
+import type { Workspace, ProxyConfig, SourceLink } from "@egress/contracts";
 
 const primary = () => integer().primaryKey({ autoIncrement: true });
 const date = () => integer({ mode: "timestamp_ms" });
@@ -45,7 +45,7 @@ export const feeds = sqliteTable("feeds", {
   grants: json<number[]>(),
   disabled: json<number[]>().notNull().default([]),
   proxies: json<ProxyConfig[]>().notNull(),
-  urls: json<string[]>().notNull().default([]),
+  urls: json<SourceLink[]>().notNull().default([]),
   checked: date(),
   removed: date(),
   status: text().notNull().default("local"),
@@ -82,7 +82,7 @@ const migration = `
   CREATE TABLE globals(id INTEGER PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE installation(id INTEGER PRIMARY KEY CHECK(id=1), initialized INTEGER NOT NULL);
   INSERT INTO installation VALUES(1,0);
-  PRAGMA user_version=1;
+  PRAGMA user_version=2;
 `;
 
 export function openSQLite(path: string, create: boolean) {
@@ -93,10 +93,22 @@ export function openSQLite(path: string, create: boolean) {
     if (
       create
         ? version !== 0 || client.query("SELECT 1 FROM sqlite_master").get()
-        : version !== 1
+        : version !== 1 && version !== 2
     )
       throw Error("SQLite 数据库版本不匹配，请检查数据目录并备份原库");
     client.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL");
+    if (version === 1)
+      client
+        .transaction(() => {
+          client.exec(`
+          UPDATE feeds SET urls = (
+            SELECT json_group_array(json_object('url',value,'format','auto') ORDER BY key)
+            FROM json_each(feeds.urls)
+          ) WHERE json_type(urls,'$[0]')='text';
+          PRAGMA user_version=2;
+        `);
+        })
+        .immediate();
     const db = Object.assign(drizzle(client), { sqlite: true as const });
     if (create)
       client

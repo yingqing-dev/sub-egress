@@ -30,6 +30,29 @@ const server = {
 };
 
 const folder = () => mkdtempSync(join(tmpdir(), "sub-egress-"));
+test("SQLite 按原顺序迁移已有订阅地址，重复打开不重复包装", async () => {
+  const path = join(folder(), "source.db");
+  const store = openSQLite(path, true);
+  await addFeed(store.db, { name: "demo", proxies: [] });
+  store.close();
+  const legacy = new Database(path);
+  legacy.exec(
+    `UPDATE feeds SET urls='["https://a.invalid","https://b.invalid"]'; PRAGMA user_version=1;`,
+  );
+  legacy.close();
+  for (let i = 0; i < 2; i++) {
+    const reopened = openSQLite(path, false);
+    try {
+      const [feed] = await currentFeeds(reopened.db);
+      expect(feed?.urls).toEqual([
+        { format: "auto", url: "https://a.invalid" },
+        { format: "auto", url: "https://b.invalid" },
+      ]);
+    } finally {
+      reopened.close();
+    }
+  }
+});
 test("无法连接 PG 时不建 SQLite，恢复配置前不能当作新站", async () => {
   const directory = folder();
   const config = storageConfig({
