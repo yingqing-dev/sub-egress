@@ -114,7 +114,8 @@ function update(next: unknown) {
 .selectEntry > span:last-child:not(:first-child) {
   margin-left: auto;
 }
-.selectPopup {
+/* 弹层和视口不继承组件作用域标记。The portalled popup and viewport lack Vue scope attributes. */
+:global(.selectPopup[role="listbox"]) {
   z-index: 120;
   min-width: max(168px, var(--reka-select-trigger-width));
   max-width: min(390px, 90vw);
@@ -126,7 +127,7 @@ function update(next: unknown) {
     0 2px 6px #0b20450a;
   overflow: hidden;
 }
-.selectViewport {
+:global(.selectPopup > .selectViewport) {
   padding: 5px;
   max-height: min(310px, var(--reka-select-content-available-height));
 }
