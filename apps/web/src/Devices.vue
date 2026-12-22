@@ -105,6 +105,9 @@ function recommendClient({
     : "clash";
 }
 const recommended = recommendClient(navigator);
+const isMac =
+  recommended === "flclash" &&
+  (/^Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent));
 function requestedClient() {
   for (const value of [route.query.client, route.query.target]) {
     const match = clients.find((item) => item.id === value);
@@ -116,7 +119,16 @@ const title = ref(props.model.settings.title),
   client = ref<ClientId>(requestedClient()),
   tailscale = ref(false),
   hostname = ref(""),
-  tsInterface = ref("");
+  interfaces = ref<Partial<Record<ClientId, string>>>({});
+const macFlClash = computed(() => isMac && client.value === "flclash");
+// 空字符串表示用户主动清空。An empty string explicitly opts out of the suggestion.
+const tsInterface = computed({
+  get: () =>
+    interfaces.value[client.value] ?? (macFlClash.value ? "utun0" : ""),
+  set: (value: string) => {
+    interfaces.value[client.value] = value;
+  },
+});
 watch([() => route.query.client, () => route.query.target], () => {
   client.value = requestedClient();
 });
@@ -448,7 +460,11 @@ async function toggleFullUrl() {
                     autocapitalize="none"
                     spellcheck="false"
                   />
-                  <small class="hint"
+                  <small v-if="macFlClash" class="hint"
+                    >macOS 建议值为
+                    utun0，请按实际网卡修改。清空后由客户端自动选择。</small
+                  >
+                  <small v-else class="hint"
                     >仅当系统 Tailscale 与 TUN
                     同时开启、内网节点连接超时时填写。</small
                   >
