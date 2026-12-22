@@ -15,7 +15,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: sub-egress-v2
-          image: sub-egress:2.2.0
+          image: sub-egress:2.2.1
           ports:
             - name: http
               containerPort: 8000

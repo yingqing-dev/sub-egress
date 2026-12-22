@@ -50,7 +50,7 @@ export function createApp(
     await platformRows(db);
     return context.json({ status: "ok" });
   });
-  app.get("/api/version", (context) => context.json({ version: "2.2.0" }));
+  app.get("/api/version", (context) => context.json({ version: "2.2.1" }));
   app.onError((_, c) => c.json({ error: "请求处理失败" }, 500));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");

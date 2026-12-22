@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-22
+
+- Clash、FlClash 和 Stash 支持 `ts_interface`，仅为 `100.64.0.0/10` 内的代理节点指定出站网卡。留空保持原配置，无需开启内嵌 Tailscale。
+- 设备页新增可选网卡名，订阅链接和二维码同步更新。修复场景见 [#16](https://github.com/yingqing-dev/sub-egress/issues/16)。
+
 ## [2.2.0] - 2026-12-21
 
 - 订阅源支持按地址选择 Clash、Sing-box、Base64、SOCKS5 或自动识别。高级节点标签增加选中反馈，保留分组和优选规则。
