@@ -21,9 +21,18 @@ it("FlClash 独立目标和旧版链接均按 FlClash 生成 YAML", () => {
   );
 });
 
-function render(nodes: ProxyConfig[], target: string, include = false) {
+function render(
+  nodes: ProxyConfig[],
+  target: string,
+  include = false,
+  ts_interface?: string,
+) {
   const options = subscriptionOptions(
-    { target, include_tailscale: String(include) },
+    {
+      target,
+      include_tailscale: String(include),
+      ...(ts_interface !== undefined && { ts_interface }),
+    },
     "",
     "clash",
   )!;
@@ -34,6 +43,30 @@ function render(nodes: ProxyConfig[], target: string, include = false) {
     7897,
   ).body;
 }
+it("ts_interface 只绑定 Clash 系虚拟局域网 IPv4 节点，不修改源配置", () => {
+  const nodes = [
+    "100.64.0.0",
+    "100.127.255.255",
+    "100.113.13.25",
+    "100.63.255.255",
+    "100.128.0.0",
+    "100.64.0.1.example",
+    "100.64.0.256",
+    "203.0.113.1",
+    "2001:db8::1",
+  ].map((server) => ({ name: server, type: "socks5", server, port: 1080 }));
+  for (const target of ["clash", "flclash", "stash"]) {
+    const original = render(nodes, target);
+    expect(original).not.toContain("interface-name");
+    const expected = parse(original);
+    for (const proxy of expected.proxies.slice(0, 3))
+      proxy["interface-name"] = "utun0";
+    expect(parse(render(nodes, target, false, "utun0"))).toEqual(expected);
+    expect(render(nodes, target, false, "")).toBe(original);
+  }
+  for (const target of ["sing-box", "base64"])
+    expect(render(nodes, target, false, "utun0")).toBe(render(nodes, target));
+});
 const base = {
   server: "2001:db8::1",
   port: 443,

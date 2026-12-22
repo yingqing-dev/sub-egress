@@ -1,3 +1,4 @@
+import { isIPv4 } from "node:net";
 import { stringify } from "yaml";
 import type { Group, ProxyConfig, Rule } from "@egress/contracts";
 import type { subscriptionOptions } from "@egress/core";
@@ -27,6 +28,12 @@ type Entry = {
   source?: string;
   sourceId?: number;
 };
+function isTailnetServer(server: unknown) {
+  if (typeof server !== "string" || !isIPv4(server)) return false;
+  const [first, second] = server.split(".");
+  return first === "100" && Number(second) >= 64 && Number(second) <= 127;
+}
+
 function uri(proxy: ProxyConfig) {
   const host = String(proxy.server).includes(":")
     ? "[" + proxy.server + "]"
@@ -218,6 +225,8 @@ export function build(
       }
     }
     sanitized(proxy, stash);
+    if (options.tsInterface && isTailnetServer(proxy.server))
+      proxy["interface-name"] = options.tsInterface;
     let suffix = 1;
     while (used.has(proxy.name))
       proxy.name = entry.config.name + " " + ++suffix;

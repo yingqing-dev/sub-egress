@@ -115,7 +115,8 @@ function requestedClient() {
 const title = ref(props.model.settings.title),
   client = ref<ClientId>(requestedClient()),
   tailscale = ref(false),
-  hostname = ref("");
+  hostname = ref(""),
+  tsInterface = ref("");
 watch([() => route.query.client, () => route.query.target], () => {
   client.value = requestedClient();
 });
@@ -186,9 +187,12 @@ const selectedClient = computed(
   () => clients.find((item) => item.id === client.value) ?? clients[0],
 );
 const supportsTailscale = computed(() => selectedClient.value.tailscale);
+const isClash = computed(() => selectedClient.value.scheme === "clash");
 const subscriptionParams = computed(() => {
   const params = new URLSearchParams({ target: client.value });
   if (client.value === "clash") params.set("client", "clash");
+  if (isClash.value && tsInterface.value.trim())
+    params.set("ts_interface", tsInterface.value.trim());
   if (supportsTailscale.value && tailscale.value) {
     params.set("include_tailscale", "true");
     if (hostname.value.trim()) params.set("ts_hostname", hostname.value.trim());
@@ -198,7 +202,7 @@ const subscriptionParams = computed(() => {
 const summaryUrl = computed(
   () => `${base.value}/c/••••••••••••••••?${subscriptionParams.value}`,
 );
-watch([title, client, tailscale, hostname, base], () => {
+watch([title, client, tailscale, hostname, tsInterface, base], () => {
   hideQr();
   showFullUrl.value = false;
   revealedUrl.value = "";
@@ -210,6 +214,8 @@ function message(text: string, kind: "success" | "error" | "info" = "success") {
 function validate() {
   if (!title.value.trim()) return "请填写订阅标题";
   if (title.value.trim().length > 128) return "订阅标题不能超过 128 个字符";
+  if (isClash.value && !/^[a-z0-9._-]{0,63}$/i.test(tsInterface.value.trim()))
+    return "网卡名限 63 个字符，只能包含英文字母、数字、点、下划线和连字符";
   if (
     supportsTailscale.value &&
     tailscale.value &&
@@ -427,6 +433,26 @@ async function toggleFullUrl() {
                     </div>
                   </Transition>
                 </div>
+              </div>
+            </div>
+          </Transition>
+          <Transition name="expand">
+            <div v-if="isClash" class="expandRow optionsRow">
+              <div>
+                <label class="field interfaceField">
+                  <span>虚拟局域网网卡名 <small>可选</small></span>
+                  <input
+                    v-model="tsInterface"
+                    placeholder="例如：utun0"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                  />
+                  <small class="hint"
+                    >仅当系统 Tailscale 与 TUN
+                    同时开启、内网节点连接超时时填写。</small
+                  >
+                </label>
               </div>
             </div>
           </Transition>
@@ -739,6 +765,9 @@ async function toggleFullUrl() {
 }
 .optionsRow {
   margin-top: -17px;
+}
+.interfaceField {
+  margin-top: 17px;
 }
 .deviceOptions {
   margin-top: 17px;

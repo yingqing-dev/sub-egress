@@ -97,6 +97,16 @@ it("Stash 可显式启用内嵌节点并覆盖主机名", async () => {
   expect(parse(await r.text()).proxies.at(-1).hostname).toBe("ios");
   expect((await read(first, "?ts_hostname=a.b")).status).toBe(400);
 });
+it("网卡名可留空，非法字符或超长参数返回 400", async () => {
+  for (const value of ["", "utun0", "vpn-1.A_b", "x".repeat(63)])
+    expect(
+      (await read(first, "?target=flclash&ts_interface=" + value)).status,
+    ).toBe(200);
+  for (const value of ["en%200", "a%0Ab", "a/b", "x".repeat(64)])
+    expect(
+      (await read(first, "?target=clash&ts_interface=" + value)).status,
+    ).toBe(400);
+});
 it("不同客户端及历史参数别名", async () => {
   for (const name of ["sb", "sing-box", "singbox"]) {
     const r = await read(first, "?type=" + name);

@@ -21,6 +21,8 @@ export function subscriptionOptions(
       ? "base64"
       : "clash";
   const hostname = query.ts_hostname?.trim();
+  const tsInterface = format === "clash" ? query.ts_interface?.trim() : undefined;
+  if (tsInterface && !/^[a-z0-9._-]{1,63}$/i.test(tsInterface)) return null;
   const flag = query.include_tailscale?.toLowerCase() ?? "false";
   if (
     ![
@@ -49,6 +51,7 @@ export function subscriptionOptions(
     format,
     client,
     hostname,
+    tsInterface,
     include: ["1", "true", "on", "y", "yes", "t"].includes(flag),
     title: query.name || query.title,
   };

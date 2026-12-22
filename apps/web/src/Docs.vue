@@ -36,7 +36,7 @@ const endpoints = [
   },
 ];
 const parameters = [
-  ["target", "clash、stash、sing-box、base64", "clash", "输出格式"],
+  ["target", "clash、flclash、stash、sing-box、base64", "clash", "输出格式"],
   ["client", "clash、stash、flclash", "自动判断", "客户端模板与兼容处理"],
   ["name", "任意文本", "个人订阅标题", "覆盖配置列表中的显示名称"],
   [
@@ -46,6 +46,12 @@ const parameters = [
     "Clash 系配置是否包含内嵌 Tailscale",
   ],
   ["ts_hostname", "合法主机名", "节点默认值", "覆盖内嵌 Tailscale 主机名"],
+  [
+    "ts_interface",
+    "1–63 位英文字母、数字、点、下划线或连字符",
+    "不覆盖",
+    "仅为 Clash 系 100.64.0.0/10 节点指定出站网卡（如 utun0），无需开启内嵌 Tailscale",
+  ],
 ];
 </script>
 
