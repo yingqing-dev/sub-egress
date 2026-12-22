@@ -198,8 +198,75 @@ for (const engine of ["SQLite", "PostgreSQL"])
       ).json();
       const headers = { authorization: "Bearer " + key.value };
       expect((await app.request("/api/workspace", { headers })).ok).toBe(true);
+      expect((await app.request("/api/routing", { headers })).ok).toBe(true);
+      expect(
+        (
+          await app.request("/api/routing/check?query=ops.hosecloud.com", {
+            headers,
+          })
+        ).ok,
+      ).toBe(true);
+      const currentSettings = (
+        await (await app.request("/api/workspace", { headers })).json()
+      ).settings;
+      expect(
+        (
+          await app.request("/api/settings", {
+            method: "PUT",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({
+              ...currentSettings,
+              title: "API Updated",
+            }),
+          })
+        ).ok,
+      ).toBe(true);
+      expect(
+        (
+          await (await app.request("/api/workspace", { headers })).json()
+        ).settings.title,
+      ).toBe("API Updated");
+      expect(
+        (
+          await app.request("/api/admin/platform", {
+            method: "PUT",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(403);
       expect(
         (await app.request("/api/rotate", { method: "POST", headers })).status,
+      ).toBe(403);
+      const adminKey = await (
+        await admin.request(
+          "/api/security/api",
+          json({ name: "admin-cli", days: 1 }),
+        )
+      ).json();
+      const adminHeaders = { authorization: "Bearer " + adminKey.value };
+      const currentPlatform = (
+        await (
+          await app.request("/api/workspace", { headers: adminHeaders })
+        ).json()
+      ).platform;
+      expect(
+        (
+          await app.request("/api/admin/platform", {
+            method: "PUT",
+            headers: { ...adminHeaders, "content-type": "application/json" },
+            body: JSON.stringify(currentPlatform),
+          })
+        ).ok,
+      ).toBe(true);
+      expect(
+        (
+          await app.request("/api/admin/users", {
+            method: "POST",
+            headers: { ...adminHeaders, "content-type": "application/json" },
+            body: JSON.stringify({ username: "blocked" }),
+          })
+        ).status,
       ).toBe(403);
       const info = security.parse(
         await (await member.request("/api/security/2")).json(),

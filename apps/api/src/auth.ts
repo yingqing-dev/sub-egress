@@ -137,6 +137,30 @@ export async function identify(db: DB, context: Web, localUser?: number) {
 export async function revoke(db: DB, id: number) {
   await revokeKeys(db, { owner: id, kinds: ["session", "api", "ticket"] });
 }
+function allowsApiKey(method: string, path: string) {
+  if (["GET", "HEAD"].includes(method))
+    return (
+      path === "/api/workspace" ||
+      path === "/api/routing" ||
+      path === "/api/routing/check"
+    );
+  if (method === "PUT")
+    return (
+      path === "/api/settings" ||
+      path === "/api/admin/platform" ||
+      /^\/api\/(?:sources|shared)\/\d+$/.test(path)
+    );
+  if (method === "POST")
+    return (
+      path === "/api/sources" ||
+      path === "/api/sources/probe" ||
+      path === "/api/sources/refresh-all" ||
+      path === "/api/ping" ||
+      /^\/api\/sources\/\d+$/.test(path)
+    );
+  if (method === "DELETE") return /^\/api\/sources\/\d+$/.test(path);
+  return false;
+}
 export function auth(app: Service, db: DB, config: AuthConfig) {
   app.use("/api/*", async (context, next) => {
     context.set("sessionName", config.sessionName ?? "egress");
@@ -271,10 +295,9 @@ export function auth(app: Service, db: DB, config: AuthConfig) {
       return context.text("无权限", 403);
     if (
       identity.method === "api" &&
-      (!["GET", "HEAD"].includes(context.req.method) ||
-        context.req.path !== "/api/workspace")
+      !allowsApiKey(context.req.method, context.req.path)
     )
-      return context.text("API 密钥只允许读取工作台", 403);
+      return context.text("API 密钥不允许访问此接口", 403);
     context.set("account", account);
     context.set("method", identity.method);
     await next();
