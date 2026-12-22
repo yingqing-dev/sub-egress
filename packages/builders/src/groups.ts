@@ -16,6 +16,7 @@ export type ProxyGroup = {
   name: string;
   type: "select" | "url-test" | "fallback";
   proxies: string[];
+  icon?: string;
   url?: string;
   interval?: number;
   tolerance?: number;

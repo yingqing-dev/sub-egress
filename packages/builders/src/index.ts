@@ -116,6 +116,7 @@ function groupOutput(group: ProxyGroup) {
   return {
     name: group.name,
     type: group.type,
+    ...(group.icon ? { icon: group.icon } : {}),
     proxies: group.proxies,
     ...(group.url ? { url: group.url, interval: group.interval } : {}),
     ...(group.type === "url-test" && group.tolerance != null
@@ -438,6 +439,7 @@ export function build(
     return {
       name: group.name,
       type: "select",
+      ...(group.icon ? { icon: group.icon } : {}),
       proxies: candidates.length ? candidates : ["DIRECT"],
     };
   });

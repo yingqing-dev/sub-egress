@@ -209,6 +209,7 @@ for (const engine of ["SQLite", "PostgreSQL"])
       const currentSettings = (
         await (await app.request("/api/workspace", { headers })).json()
       ).settings;
+      const iconUrl = "https://example.org/icons/github.png";
       expect(
         (
           await app.request("/api/settings", {
@@ -217,10 +218,48 @@ for (const engine of ["SQLite", "PostgreSQL"])
             body: JSON.stringify({
               ...currentSettings,
               title: "API Updated",
+              groups: [
+                {
+                  name: "01 GitHub",
+                  enabled: true,
+                  default_target: "proxy",
+                  icon: iconUrl,
+                  domains: ["github.com"],
+                  exact_domains: [],
+                  keywords: [],
+                  ip_cidrs: [],
+                },
+              ],
             }),
           })
         ).ok,
       ).toBe(true);
+      expect(
+        (
+          await app.request("/api/settings", {
+            method: "PUT",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({
+              ...currentSettings,
+              groups: [
+                {
+                  name: "01 BadIcon",
+                  enabled: true,
+                  default_target: "proxy",
+                  icon: "http://insecure.example.org/a.png",
+                  domains: ["github.com"],
+                  exact_domains: [],
+                  keywords: [],
+                  ip_cidrs: [],
+                },
+              ],
+            }),
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        await (await app.request(link + "?target=flclash")).text(),
+      ).toContain(`icon: ${iconUrl}`);
       expect(
         (
           await (await app.request("/api/workspace", { headers })).json()

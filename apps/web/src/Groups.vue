@@ -101,7 +101,8 @@ function toggleEnabled(index: number, enabled: boolean) {
 function apply() {
   const parsed = group.safeParse(draft.value);
   if (!parsed.success) {
-    error.value = "请填写有效的策略组名称，且条件中不要包含逗号。";
+    error.value =
+      "请填写有效的策略组名称与 https:// 图标链接（可留空），且条件中不要包含逗号。";
     return;
   }
   const reserved = new Set([
@@ -160,7 +161,14 @@ function remove() {
       :class="{ disabled: !item.enabled }"
     >
       <button type="button" class="policyOpen" @click="openEditor(index)">
-        <span class="policyIcon"><GitBranch /></span>
+        <span class="policyIcon"
+          ><img
+            v-if="item.icon"
+            :src="item.icon"
+            alt=""
+            class="policyIconImg"
+          /><GitBranch v-else
+        /></span>
         <div class="policyInfo">
           <strong>{{ item.name }}</strong>
           <small>{{ conditionCount(item) }} 条匹配条件</small>
@@ -215,6 +223,19 @@ function remove() {
           >
         </div>
       </div>
+      <label class="field">
+        <span>策略组图标链接（可选）</span>
+        <input
+          v-model="draft.icon"
+          type="url"
+          maxlength="2048"
+          placeholder="https://registry.npmmirror.com/.../github.png"
+          @input="error = ''"
+        />
+        <small class="hint"
+          >用于 FlClash / Stash 等客户端的策略组左侧图标，推荐透明背景 PNG，留空则不输出。</small
+        >
+      </label>
       <div class="enabledRow">
         <div>
           <strong>启用策略组</strong>
@@ -314,6 +335,11 @@ function remove() {
 .policyIcon svg {
   width: 16px;
   height: 16px;
+}
+.policyIconImg {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 .policyInfo {
   display: grid;
