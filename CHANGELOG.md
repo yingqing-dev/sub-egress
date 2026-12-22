@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2] - 2026-12-22
+
+- 放开 API 密钥对工作台常规接口的读写权限（`/api/routing`、`/api/routing/check`、`/api/settings`、`/api/sources*`、`/api/shared/:id`、`/api/ping`，管理员密钥可修改 `/api/admin/platform`），同时继续禁止密码、通行密钥、密钥管理、用户管理和订阅令牌轮换等高危操作。
+- 设备页在 macOS 选择 FlClash 时预填 `utun0`，保留手动修改与清空能力。
+
 ## [2.2.1] - 2026-12-22
 
 - Clash、FlClash 和 Stash 支持 `ts_interface`，仅为 `100.64.0.0/10` 内的代理节点指定出站网卡。留空保持原配置，无需开启内嵌 Tailscale。
