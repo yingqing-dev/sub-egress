@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.3] - 2026-12-22
+
+- 业务策略组新增可选 `icon` 字段（仅允许无凭据 `https://` 链接，推荐透明背景 PNG），在 Clash、FlClash 与 Stash 订阅配置中输出对应策略组 `icon`，并在工作台策略组卡片中支持图标预览与编辑。
+
 ## [2.2.2] - 2026-12-22
 
 - 放开 API 密钥对工作台常规接口的读写权限（`/api/routing`、`/api/routing/check`、`/api/settings`、`/api/sources*`、`/api/shared/:id`、`/api/ping`，管理员密钥可修改 `/api/admin/platform`），同时继续禁止密码、通行密钥、密钥管理、用户管理和订阅令牌轮换等高危操作。
