@@ -1,36 +1,69 @@
 @import "tailwindcss";
 :root {
-  --bg: #f8f9fc;
-  --paper: white;
-  --rail: #f2f5fa;
-  --ink: #151e31;
-  --muted: #657188;
-  --edge: #dfe5ef;
-  --accent: #2857ce;
-  --tint: #e4ecff;
-  font: 14px/1.5 system-ui;
+  --bg: #f5f5f7;
+  --paper: #ffffff;
+  --rail: rgba(245, 245, 247, 0.8);
+  --surface-subtle: rgba(29, 29, 31, 0.036);
+  --surface-hover: rgba(29, 29, 31, 0.06);
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --edge: rgba(29, 29, 31, 0.08);
+  --edge-soft: rgba(29, 29, 31, 0.05);
+  --accent: #0071e3;
+  --accent-hover: #0066cc;
+  --tint: rgba(0, 113, 227, 0.1);
+  --ok: #168a4d;
+  --ok-bg: rgba(22, 138, 77, 0.11);
+  --warn: #b4690e;
+  --warn-bg: rgba(192, 114, 16, 0.12);
+  --bad: #cc2d26;
+  --bad-bg: rgba(204, 45, 38, 0.11);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.028);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.05), 0 12px 28px rgba(0, 0, 0, 0.045);
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
+  --ease-apple: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
   color: var(--ink);
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 .dark {
   color-scheme: dark;
-  --bg: #10131b;
-  --paper: #1b2130;
-  --rail: #151b26;
-  --ink: #edf2ff;
-  --muted: #a4afc5;
-  --edge: #343e53;
-  --accent: #98b6ff;
-  --tint: #213863;
+  --bg: #0b0c10;
+  --paper: #1c1c1e;
+  --rail: rgba(22, 22, 26, 0.8);
+  --surface-subtle: rgba(255, 255, 255, 0.055);
+  --surface-hover: rgba(255, 255, 255, 0.09);
+  --ink: #f5f5f7;
+  --muted: #a1a1a6;
+  --edge: rgba(255, 255, 255, 0.1);
+  --edge-soft: rgba(255, 255, 255, 0.06);
+  --accent: #2997ff;
+  --accent-hover: #47a6ff;
+  --tint: rgba(41, 151, 255, 0.18);
+  --ok: #30d158;
+  --ok-bg: rgba(48, 209, 88, 0.16);
+  --warn: #ffd60a;
+  --warn-bg: rgba(255, 214, 10, 0.15);
+  --bad: #ff453a;
+  --bad-bg: rgba(255, 69, 58, 0.16);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.35);
 }
 .shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: 100dvh;
 }
 aside {
   background: var(--rail);
-  border-right: 1px solid var(--edge);
-  padding: 20px 14px;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-right: 1px solid var(--edge-soft);
+  padding: 18px 12px 14px;
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -65,33 +98,36 @@ a {
 }
 button:hover,
 a:hover {
-  background: var(--tint);
+  background: var(--surface-hover);
 }
 button.primary,
 .brand > svg,
 .person b {
-  background: #2757d0;
+  background: var(--accent);
   color: white;
 }
 button.primary:hover {
-  background: #183fa9;
+  background: var(--accent-hover);
 }
 .brand {
-  padding: 0 5px;
-  gap: 9px;
+  padding: 2px 6px;
+  gap: 10px;
   white-space: nowrap;
-  font-size: 18px;
-  letter-spacing: -0.6px;
+  font-size: 16px;
+  font-weight: 660;
+  letter-spacing: -0.025em;
 }
 .brand button {
-  padding: 8px;
+  padding: 7px;
+  color: var(--muted);
 }
 .brand > svg,
 .person b {
   padding: 6px;
-  border-radius: 10px;
-  width: 32px;
-  height: 32px;
+  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  box-shadow: 0 2px 6px rgba(0, 113, 227, 0.28);
 }
 .brand button,
 header > button:last-child,
@@ -100,7 +136,12 @@ header > button:last-child,
 }
 nav small {
   display: block;
-  margin: 26px 12px 8px;
+  margin: 22px 12px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  opacity: 0.85;
 }
 small,
 p {
@@ -108,7 +149,11 @@ p {
   font-size: 13px;
 }
 nav a {
-  margin: 3px 0;
+  margin: 2px 0;
+  font-size: 13.5px;
+  font-weight: 520;
+  border-radius: 10px;
+  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple);
 }
 nav svg,
 footer button {
@@ -118,17 +163,22 @@ footer button {
 .router-link-active svg {
   color: var(--accent);
 }
-.router-link-active,
+.router-link-active {
+  background: var(--paper);
+  border: 1px solid transparent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+}
 .metrics a,
 section,
 .dialog {
   background: var(--paper);
-  border: 1px solid var(--edge);
-  box-shadow: 0 2px 5px #14294906;
+  border: none;
+  box-shadow: var(--shadow-card);
 }
 footer {
   margin-top: auto;
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--edge-soft);
   padding-top: 10px;
 }
 footer button {
@@ -152,28 +202,30 @@ footer small {
   font-weight: 400;
 }
 main {
-  width: min(100%, 1280px);
+  width: min(100%, 1240px);
   margin: 0 auto;
-  padding: 36px 4%;
+  padding: 32px 36px 48px;
   min-width: 0;
 }
 header {
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 h1 {
-  font-weight: 720;
-  font-size: 25px;
-  letter-spacing: -0.65px;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 h2 {
-  font-weight: 650;
-  font-size: 17px;
+  font-weight: 640;
+  font-size: 16px;
+  letter-spacing: -0.015em;
 }
 section,
 .metrics a,
 .dialog {
-  padding: 24px;
-  border-radius: 16px;
+  padding: 22px 24px;
+  border-radius: var(--radius-lg);
 }
 section > * + *,
 .dialog > * + *,
@@ -362,11 +414,15 @@ footer .person button {
   padding: 8px;
 }
 .jump {
-  background: var(--paper);
-  border: 1px solid var(--edge);
-  margin-top: 20px;
+  background: var(--surface-subtle);
+  border: none;
+  margin-top: 16px;
   color: var(--muted);
   font-size: 13px;
+  border-radius: 10px;
+}
+.jump:hover {
+  background: var(--surface-hover);
 }
 .dialog {
   max-height: 86dvh;

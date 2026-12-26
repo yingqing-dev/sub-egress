@@ -268,7 +268,7 @@ const clients = [
           <ArrowUpRight />
         </div>
         <strong class="mono">{{ totalRules }}</strong>
-        <small>个人 {{ model.settings.rules.length }} · 全局 {{ model.platform.rules.length }} · {{ enabledGroups }} 策略组</small>
+        <small>个人 {{ model.settings.rules.length }} · 全局 {{ model.platform.rules.length }} · {{ enabledGroups }} 组</small>
       </RouterLink>
 
       <RouterLink to="/diagnosis" class="kpiCard" :class="`tone-${healthTone}`">
@@ -306,7 +306,7 @@ const clients = [
           <strong>客户端流量</strong>
           <span class="mono">{{ model.settings.port }} / {{ model.settings.terminal ?? 7898 }}</span>
         </div>
-        <ArrowRight class="topoArrow" />
+        <ArrowRight class="topoArrow" :class="{ flowing: relayActive }" />
         <div class="topoNode" :class="{ highlight: relayJumpNodes.length > 0 }">
           <small>前置跳板池（url-test）</small>
           <strong>亚洲近邻纯净 TCP</strong>
@@ -314,13 +314,13 @@ const clients = [
             {{ relayJumpNodes.length }} 个 · {{ relayRegionsText }}
           </span>
         </div>
-        <ArrowRight class="topoArrow" />
+        <ArrowRight class="topoArrow" :class="{ flowing: relayActive }" />
         <div class="topoNode" :class="{ highlight: relayJpTargets.length > 0 }">
           <small>链式落地（⚡→）</small>
           <strong>日本纯净 TCP 节点</strong>
           <span class="mono">{{ relayJpTargets.length }} 个自动生成副本</span>
         </div>
-        <ArrowRight class="topoArrow" />
+        <ArrowRight class="topoArrow" :class="{ flowing: relayActive }" />
         <div class="topoNode endNode">
           <small>目标站点可见</small>
           <strong><ShieldCheck class="inlineIcon" /> 原生出口 IP</strong>
@@ -452,24 +452,25 @@ const clients = [
 <style scoped>
 .ov {
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
 .mono {
   font-variant-numeric: tabular-nums;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* 顶部状态条 */
+/* 顶部状态条：无边框纯净浮层，靠极柔阴影区分画布 */
 .statusStrip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
+  padding: 10px 12px 10px 14px;
+  border: none;
+  border-radius: 14px;
   background: var(--paper);
+  box-shadow: var(--shadow-card);
 }
 .stripLeft,
 .stripRight {
@@ -482,45 +483,33 @@ const clients = [
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 99px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 620;
   white-space: nowrap;
 }
 .statePill .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
 .statePill.ok {
-  color: #0d7a5f;
-  background: rgba(16, 185, 129, 0.12);
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 .statePill.warn {
-  color: #b45309;
-  background: rgba(245, 158, 11, 0.14);
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 .statePill.bad {
-  color: #b91c1c;
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--bad);
+  background: var(--bad-bg);
 }
 .statePill.idle {
   color: var(--muted);
-  background: var(--rail);
-}
-:global(.dark) .statePill.ok {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.18);
-}
-:global(.dark) .statePill.warn {
-  color: #fcd34d;
-  background: rgba(245, 158, 11, 0.2);
-}
-:global(.dark) .statePill.bad {
-  color: #fca5a5;
-  background: rgba(239, 68, 68, 0.2);
+  background: var(--surface-subtle);
 }
 .stripText {
   font-size: 13px;
@@ -530,9 +519,9 @@ const clients = [
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
-  border-radius: 8px;
-  background: var(--rail);
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -544,26 +533,24 @@ const clients = [
 .versionChip {
   color: var(--accent);
   background: var(--tint);
-  font-weight: 600;
+  font-weight: 620;
 }
 .diagLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: 8px;
+  padding: 6px 14px;
+  border-radius: 99px;
   background: var(--accent);
   color: #fff;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
-}
-:global(.dark) .diagLink {
-  color: #0e1628;
+  transition: background-color 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
 }
 .diagLink:hover {
-  opacity: 0.92;
-  background: var(--accent);
+  background: var(--accent-hover);
+  transform: translateY(-0.5px);
 }
 .diagLink svg {
   width: 14px;
@@ -576,14 +563,14 @@ const clients = [
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px;
+  padding: 22px 24px;
 }
 
-/* KPI 卡片 */
+/* KPI 卡片：纯白浮层 + 极柔阴影，零硬边框 */
 .kpiGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 .kpiCard {
   display: flex;
@@ -591,39 +578,42 @@ const clients = [
   align-items: stretch;
   text-align: left;
   gap: 6px;
-  padding: 16px 18px;
-  border: 1px solid var(--edge);
-  border-radius: 14px;
+  padding: 18px 20px;
+  border: none;
+  border-radius: var(--radius-lg);
   background: var(--paper);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.2s var(--ease-apple), transform 0.2s var(--ease-apple);
 }
 .kpiCard:hover {
   background: var(--paper);
-  border-color: var(--accent);
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-2px);
 }
 .kpiHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 580;
   color: var(--muted);
 }
 .kpiHead svg {
   width: 14px;
   height: 14px;
   color: var(--muted);
+  opacity: 0.7;
 }
 .kpiCard strong {
-  font-size: 28px;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-size: 32px;
+  font-weight: 680;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
   color: var(--ink);
+  margin-top: 2px;
 }
 .kpiCard .slash {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -634,58 +624,49 @@ const clients = [
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.kpiCard.tone-bad {
-  border-color: rgba(239, 68, 68, 0.4);
-}
 .kpiCard.tone-bad strong {
-  color: #b91c1c;
+  color: var(--bad);
 }
 .kpiCard.tone-warn strong {
-  color: #b45309;
+  color: var(--warn);
 }
 .kpiCard.tone-ok strong {
-  color: #0d7a5f;
-}
-:global(.dark) .kpiCard.tone-bad strong {
-  color: #fca5a5;
-}
-:global(.dark) .kpiCard.tone-warn strong {
-  color: #fcd34d;
-}
-:global(.dark) .kpiCard.tone-ok strong {
-  color: #6ee7b7;
+  color: var(--ok);
 }
 .healthBar {
   height: 4px;
   border-radius: 99px;
   overflow: hidden;
-  background: var(--rail);
-  margin: 2px 0;
+  background: var(--surface-subtle);
+  margin: 3px 0 2px;
 }
 .healthBar i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #10b981;
-  transition: width 0.25s ease;
+  background: var(--ok);
+  transition: width 0.3s var(--ease-apple);
 }
 .tone-warn .healthBar i {
-  background: #f59e0b;
+  background: var(--warn);
 }
 .tone-bad .healthBar i {
-  background: #ef4444;
+  background: var(--bad);
 }
 
 /* 通用面板 */
 .relayPanel,
 .panelCard {
-  padding: 18px 20px;
-  border-radius: 14px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
   margin-top: 0;
+  border: none;
+  box-shadow: var(--shadow-card);
+  background: var(--paper);
 }
 .relayPanel > * + *,
 .panelCard > * + * {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .panelHeader {
   display: flex;
@@ -700,9 +681,9 @@ const clients = [
   gap: 8px;
 }
 .panelTitle h2 {
-  font-size: 15px;
-  font-weight: 660;
-  letter-spacing: -0.01em;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 .accentIcon {
   width: 16px;
@@ -715,38 +696,37 @@ const clients = [
   color: var(--muted);
 }
 .panelMeta {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .panelLink {
-  padding: 4px 8px;
-  font-size: 12px;
-  font-weight: 600;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 560;
   color: var(--accent);
-  border-radius: 7px;
+  border-radius: 99px;
   white-space: nowrap;
 }
+.panelLink:hover {
+  background: var(--tint);
+}
 
-/* 拓扑图 */
+/* 拓扑图：无边框微表面节点 + 克制流向微动效（全页唯一动效） */
 .relayBadge {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 99px;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 620;
   color: var(--muted);
-  background: var(--rail);
+  background: var(--surface-subtle);
 }
 .relayBadge.active {
-  color: #0d7a5f;
-  background: rgba(16, 185, 129, 0.12);
-}
-:global(.dark) .relayBadge.active {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.18);
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 .topology {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto minmax(0, 1.2fr) auto minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.25fr) auto minmax(0, 1.25fr) auto minmax(0, 1.1fr);
   align-items: center;
   gap: 10px;
 }
@@ -754,19 +734,17 @@ const clients = [
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 12px 14px;
-  border: 1px solid var(--edge);
-  border-radius: 11px;
-  background: var(--bg);
+  padding: 14px 16px;
+  border: none;
+  border-radius: 13px;
+  background: var(--surface-subtle);
   min-width: 0;
 }
 .topoNode.highlight {
-  border-color: rgba(40, 87, 206, 0.35);
   background: var(--tint);
 }
 .topoNode.endNode {
-  border-color: rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.06);
+  background: var(--ok-bg);
 }
 .topoNode small {
   font-size: 11px;
@@ -776,14 +754,14 @@ const clients = [
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
-  font-weight: 660;
+  font-size: 13.5px;
+  font-weight: 640;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .topoNode span {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -792,27 +770,45 @@ const clients = [
 .inlineIcon {
   width: 14px;
   height: 14px;
-  color: #0d7a5f;
-}
-:global(.dark) .inlineIcon {
-  color: #6ee7b7;
+  color: var(--ok);
 }
 .topoArrow {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   color: var(--muted);
+  opacity: 0.65;
+}
+.topoArrow.flowing {
+  color: var(--accent);
+  animation: pulseFlow 2.2s var(--ease-apple) infinite;
+}
+@keyframes pulseFlow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translateX(-1px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topoArrow.flowing {
+    animation: none;
+  }
 }
 .relayNote {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .relayNote code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--rail);
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
   color: var(--ink);
-  font-size: 11px;
+  font-size: 11.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -825,11 +821,11 @@ const clients = [
 }
 .regionList {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 .regionItem {
   display: grid;
-  grid-template-columns: 118px minmax(60px, 1fr) 26px 38px;
+  grid-template-columns: 114px minmax(60px, 1fr) 26px 38px;
   align-items: center;
   gap: 10px;
 }
@@ -838,7 +834,7 @@ const clients = [
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 580;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -848,11 +844,13 @@ const clients = [
   font-size: 11px;
   font-weight: 500;
   color: var(--muted);
+  background: transparent;
+  padding: 0;
 }
 .regionTrack {
   height: 6px;
   border-radius: 99px;
-  background: var(--rail);
+  background: var(--surface-subtle);
   overflow: hidden;
 }
 .regionTrack i {
@@ -864,25 +862,25 @@ const clients = [
 .regionNum {
   text-align: right;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 640;
 }
 .regionPct {
   text-align: right;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .subFoot {
   font-size: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  border-top: 1px solid var(--edge-soft);
 }
 
 /* 协议堆叠条 */
 .protoBlock {
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+  border-top: 1px solid var(--edge-soft);
   display: grid;
-  gap: 8px;
+  gap: 9px;
 }
 .protoBar {
   display: flex;
@@ -890,7 +888,7 @@ const clients = [
   border-radius: 99px;
   overflow: hidden;
   gap: 2px;
-  background: var(--rail);
+  background: var(--surface-subtle);
 }
 .protoBar i {
   display: block;
@@ -904,44 +902,47 @@ const clients = [
 .legendItem {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .legendItem i {
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: 50%;
 }
 .legendItem b {
   color: var(--ink);
   font-weight: 600;
 }
 
-/* 订阅源列表 */
+/* 订阅源列表：极淡分割线，无框清爽 */
 .sourceList {
   display: grid;
 }
 .sourceRow {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 10px 4px;
-  border-bottom: 1px solid var(--edge);
+  gap: 12px;
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--edge-soft);
+  border-radius: 8px;
+}
+.sourceRow:hover {
+  background: var(--surface-subtle);
 }
 .sourceRow:last-child {
   border-bottom: none;
-  padding-bottom: 2px;
 }
 .sourceDot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: #c7c7cc;
   flex: none;
 }
 .sourceDot.on {
-  background: #10b981;
+  background: var(--ok);
 }
 .sourceMain {
   display: flex;
@@ -951,8 +952,8 @@ const clients = [
   flex: 1;
 }
 .sourceMain strong {
-  font-size: 13px;
-  font-weight: 620;
+  font-size: 13.5px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -964,19 +965,16 @@ const clients = [
   gap: 5px;
 }
 .tag {
-  padding: 1px 6px;
+  padding: 1.5px 6px;
   border-radius: 5px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 560;
   color: var(--muted);
-  background: var(--rail);
+  background: var(--surface-subtle);
 }
 .tag.premium {
-  color: #b45309;
-  background: rgba(245, 158, 11, 0.14);
-}
-:global(.dark) .tag.premium {
-  color: #fcd34d;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 .sourceRight {
   display: flex;
@@ -990,24 +988,20 @@ const clients = [
   white-space: nowrap;
 }
 .sourceState {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 99px;
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  background: var(--rail);
+  background: var(--surface-subtle);
   white-space: nowrap;
 }
 .sourceState.on {
-  color: #0d7a5f;
-  background: rgba(16, 185, 129, 0.12);
-}
-:global(.dark) .sourceState.on {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.18);
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 
-/* 客户端快速入口（严格单行） */
+/* 客户端快速入口：无边框柔和微表面 + 严格单行 */
 .clientGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1016,32 +1010,32 @@ const clients = [
 .clientCard {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 12px 13px;
-  border: 1px solid var(--edge);
-  border-radius: 11px;
-  background: var(--bg);
+  gap: 12px;
+  padding: 14px 15px;
+  border: none;
+  border-radius: 13px;
+  background: var(--surface-subtle);
   min-width: 0;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: background-color 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
 }
 .clientCard:hover {
-  border-color: var(--accent);
   background: var(--tint);
+  transform: translateY(-1px);
 }
 .clientIcon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--paper);
-  border: 1px solid var(--edge);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   color: var(--accent);
   flex: none;
 }
 .clientIcon svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
 }
 .clientText {
   display: flex;
@@ -1051,14 +1045,14 @@ const clients = [
   flex: 1;
 }
 .clientText strong {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 630;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .clientText small {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1066,6 +1060,7 @@ const clients = [
   width: 14px;
   height: 14px;
   color: var(--muted);
+  opacity: 0.7;
   flex: none;
 }
 .emptyInline {
