@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Clash、FlClash 和 Stash 订阅新增 `[中转] 🚀 亚洲近邻TCP跳板`（`url-test`，`interval: 600`、`tolerance: 150`），自动聚合港/台/新/韩纯净直连 TCP 节点（剔除 `CDN`、`xhttp`、`hysteria2`/`tuic` 等 UDP 及已有 `dialer-proxy` 节点）。
 - 当同时存在可用亚洲近邻 TCP 跳板和日本纯净 TCP 节点时，保留原节点不动，自动生成 `⚡→ <原节点名>` 链式代理副本（`dialer-proxy` 指向该跳板组，家宽/原生节点优先排序），置顶加入 `[地区·日区] 🇯🇵 日本节点`、主出站与副出站（Stash 不含副出站），且绝不塞回跳板组或动态测速组以防环路。无可用跳板或落地节点时跳过，不影响 Sing-box 与 Base64 输出。
+- 新增 `docs/design-system.md` 并全面采用 Apple HIG 浅色极简去框化设计系统（同步适配深色模式）：升级 `style.css` / `manage.css` 全站 Token、毛玻璃侧栏、实时数量角标/健康圆点与 `v2.3.0` 版本标签；重做概览页为 Hero SVG 贝塞尔连线拓扑画布 + 无卡片指标带 + 极简双栏布局，统一全站子页面按钮、表单、搜索框、分段 Tab、徽章与表格视觉。
 
 ## [2.2.3] - 2026-12-22
 
