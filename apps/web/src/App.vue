@@ -16,6 +16,7 @@ import {
 import {
   computed,
   nextTick,
+  onMounted,
   onUnmounted,
   ref,
   watch,
@@ -57,6 +58,38 @@ function shortcut(event: KeyboardEvent) {
 window.addEventListener("keydown", shortcut);
 onUnmounted(() => window.removeEventListener("keydown", shortcut));
 const { data, error, refetch } = useWorkspace();
+const appVersion = ref("");
+onMounted(async () => {
+  try {
+    const res = (await request("version")) as { version?: string };
+    if (res?.version) appVersion.value = res.version;
+  } catch {
+    // 忽略版本号拉取失败
+  }
+});
+const navBadges = computed(() => {
+  const model = data.value;
+  const empty: Record<string, { text?: string; dot?: "ok" | "warn" | "bad" }> = {};
+  if (!model) return empty;
+  const total = model.nodes.length;
+  const tested = model.nodes.filter((n) => Boolean(n.latency)).length;
+  const healthy = model.nodes.filter((n) => n.latency?.endsWith(" ms")).length;
+  const dot: "ok" | "warn" | "bad" | undefined = !total
+    ? undefined
+    : !tested
+      ? "warn"
+      : healthy === 0
+        ? "bad"
+        : healthy === total
+          ? "ok"
+          : "warn";
+  const badges: Record<string, { text?: string; dot?: "ok" | "warn" | "bad" }> = {
+    "/sources": { text: String(model.sources.length) },
+    "/nodes": { text: String(total) },
+    "/diagnosis": { dot },
+  };
+  return badges;
+});
 const unauthorized = computed(
   () => error.value && "status" in error.value && error.value.status === 401,
 );
@@ -286,8 +319,16 @@ function paletteKeys(event: KeyboardEvent) {
                   path.startsWith('/security/') &&
                   $route.path.startsWith('/security/'),
               }"
-              ><component :is="icon" /><span>{{ label }}</span></RouterLink
-            >
+              ><component :is="icon" /><span>{{ label }}</span
+              ><em v-if="navBadges[path]?.text" class="navCount">{{
+                navBadges[path].text
+              }}</em
+              ><i
+                v-if="navBadges[path]?.dot"
+                class="navDot"
+                :class="navBadges[path].dot"
+              ></i
+            ></RouterLink>
           </template>
         </template>
         <RouterLink to="/docs"><BookOpen /><span>接口文档</span></RouterLink>
@@ -302,7 +343,8 @@ function paletteKeys(event: KeyboardEvent) {
             >
               <component :is="themes[theme].icon" /><span>{{
                 themes[theme].label
-              }}</span>
+              }}</span
+              ><em v-if="appVersion" class="navVer">v{{ appVersion }}</em>
             </button>
           </PopoverTrigger>
           <PopoverPortal>
@@ -404,6 +446,50 @@ function paletteKeys(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.navCount {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 560;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.router-link-active .navCount {
+  color: var(--accent);
+  background: var(--tint);
+}
+.navDot {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.navDot.ok {
+  background: var(--ok);
+}
+.navDot.warn {
+  background: var(--warn);
+}
+.navDot.bad {
+  background: var(--bad);
+}
+.navVer {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 550;
+  font-style: normal;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  background: var(--surface-subtle);
+}
 .themeCards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
