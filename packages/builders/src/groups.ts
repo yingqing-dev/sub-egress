@@ -2,6 +2,8 @@ export const PREMIUM_GROUP = "精选高级";
 export const MANUAL_GROUP = "[手动] 专用节点";
 export const DYNAMIC_PREMIUM_GROUP = "[动态·精选高级] ⭐ 精选高级主备";
 export const DYNAMIC_GLOBAL_GROUP = "[动态·全局] 🌐 日常全网优选";
+export const RELAY_GROUP = "[中转] 🚀 亚洲近邻TCP跳板";
+export const RELAY_PREFIX = "⚡→ ";
 const CHECK_URL = "http://www.gstatic.com/generate_204";
 
 export type RuntimeNode = {
@@ -189,4 +191,47 @@ export function resolveRouteCandidates(
             ? [target, ...defaults, ...extra]
             : [...defaults, ...extra];
   return uniqueStrings(candidates);
+}
+
+const RELAY_REGIONS = new Set(["HK", "TW", "SG", "KR"]);
+const RELAY_TCP_TYPES = new Set(["anytls", "vless", "vmess", "trojan", "ss"]);
+
+export function isCleanTcpNode(
+  proxy: { name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown },
+  node: RuntimeNode,
+) {
+  if (node.manual || node.dialer) return false;
+  if (proxy["dialer-proxy"]) return false;
+  const name = String(proxy.name ?? "");
+  if (name.startsWith(RELAY_PREFIX)) return false;
+  if (/cdn|xhttp/i.test(name)) return false;
+  const network = String(proxy.network ?? "").toLowerCase();
+  if (network === "xhttp" || network === "splithttp") return false;
+  const type = String(proxy.type ?? "").toLowerCase();
+  return RELAY_TCP_TYPES.has(type);
+}
+
+export function extractRelayGroup(
+  proxies: Array<{ name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown }>,
+  runtime: RuntimeNode[],
+): ProxyGroup | null {
+  const candidates: string[] = [];
+  for (let i = 0; i < proxies.length; i++) {
+    const proxy = proxies[i]!;
+    const node = runtime[i]!;
+    if (node.premium) continue;
+    if (!RELAY_REGIONS.has(node.country)) continue;
+    if (!isCleanTcpNode(proxy, node)) continue;
+    candidates.push(node.name);
+  }
+  const unique = uniqueStrings(candidates);
+  if (!unique.length) return null;
+  return {
+    name: RELAY_GROUP,
+    type: "url-test",
+    proxies: unique,
+    url: CHECK_URL,
+    interval: 600,
+    tolerance: 150,
+  };
 }

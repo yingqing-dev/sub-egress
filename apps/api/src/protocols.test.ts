@@ -184,3 +184,92 @@ it("Sing-box 过滤 xhttp 并保留 Reality 指纹", () => {
   expect(JSON.stringify(payload).includes("xhttp")).toBe(false);
   expect(payload.outbounds.at(-1).tls.utls.fingerprint).toBe("chrome");
 });
+
+it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链式副本", () => {
+  const nodes = [
+    { ...base, type: "vless", name: "HK-Reality", country_code: "HK" },
+    { ...base, type: "vless", name: "HK-CDN", country_code: "HK" },
+    { ...base, type: "vless", name: "HK-xhttp", country_code: "HK", network: "xhttp" },
+    { ...base, type: "hysteria2", name: "HK-HY2", country_code: "HK" },
+    { ...base, type: "vless", name: "TW-Home", country_code: "TW" },
+    { ...base, type: "anytls", name: "SG-A", country_code: "SG" },
+    { ...base, type: "ss", name: "KR-SS", country_code: "KR", cipher: "aes-256-gcm" },
+    { ...base, type: "anytls", name: "HK-Chained", country_code: "HK", "dialer-proxy": "SG-A" },
+    { ...base, type: "anytls", name: "JP-01 A", country_code: "JP" },
+    { ...base, type: "anytls", name: "JP 原生真家宽 · AnyTLS", country_code: "JP" },
+    { ...base, type: "hysteria2", name: "JP-HY2", country_code: "JP" },
+    { ...base, type: "vless", name: "JP-CDN", country_code: "JP" },
+  ];
+  for (const client of ["clash", "flclash", "stash"]) {
+    const config = parse(render(nodes, client));
+    const relay = config["proxy-groups"].find(
+      (g: any) => g.name === "[中转] 🚀 亚洲近邻TCP跳板",
+    );
+    expect(relay).toBeTruthy();
+    expect(relay.type).toBe("url-test");
+    expect(relay.interval).toBe(600);
+    expect(relay.tolerance).toBe(150);
+    expect(relay.proxies).toEqual(["HK-Reality", "KR-SS", "SG-A", "TW-Home"]);
+
+    const relayed = config.proxies.filter((p: any) => p.name.startsWith("⚡→ "));
+    expect(relayed.map((p: any) => p.name)).toEqual([
+      "⚡→ JP 原生真家宽 · AnyTLS",
+      "⚡→ JP-01 A",
+    ]);
+    for (const p of relayed)
+      expect(p["dialer-proxy"]).toBe("[中转] 🚀 亚洲近邻TCP跳板");
+
+    const jpRegion = config["proxy-groups"].find(
+      (g: any) => g.name === "[地区·日区] 🇯🇵 日本节点",
+    );
+    expect(jpRegion.proxies.slice(0, 2)).toEqual([
+      "⚡→ JP 原生真家宽 · AnyTLS",
+      "⚡→ JP-01 A",
+    ]);
+    const main = config["proxy-groups"].find((g: any) => g.name === "[7897] 主出站");
+    expect(main.proxies.slice(0, 2)).toEqual([
+      "⚡→ JP 原生真家宽 · AnyTLS",
+      "⚡→ JP-01 A",
+    ]);
+    const terminal = config["proxy-groups"].find(
+      (g: any) => g.name === "[7898] 副出站",
+    );
+    if (client === "stash") expect(terminal).toBeUndefined();
+    else
+      expect(terminal.proxies.slice(0, 2)).toEqual([
+        "⚡→ JP 原生真家宽 · AnyTLS",
+        "⚡→ JP-01 A",
+      ]);
+
+    const dynamicGlobal = config["proxy-groups"].find(
+      (g: any) => g.name === "[动态·全局] 🌐 日常全网优选",
+    );
+    const dynamicJp = config["proxy-groups"].find(
+      (g: any) => g.name === "[动态·日区] 🇯🇵 日本最佳低延迟",
+    );
+    for (const name of ["⚡→ JP 原生真家宽 · AnyTLS", "⚡→ JP-01 A"]) {
+      expect(relay.proxies.includes(name)).toBe(false);
+      expect(dynamicGlobal.proxies.includes(name)).toBe(false);
+      expect(dynamicJp.proxies.includes(name)).toBe(false);
+    }
+  }
+  const sing = render(nodes, "sing-box");
+  expect(sing.includes("⚡→")).toBe(false);
+  const b64 = Buffer.from(render(nodes, "base64"), "base64").toString("utf8");
+  expect(b64.includes("⚡→")).toBe(false);
+});
+
+it("无亚洲近邻 TCP 跳板时不生成空跳板组", () => {
+  const nodes = [
+    { ...base, type: "hysteria2", name: "HK-HY2", country_code: "HK" },
+    { ...base, type: "vless", name: "US-TCP", country_code: "US" },
+    { ...base, type: "anytls", name: "JP-A", country_code: "JP" },
+  ];
+  const config = parse(render(nodes, "flclash"));
+  expect(
+    config["proxy-groups"].some(
+      (g: any) => g.name === "[中转] 🚀 亚洲近邻TCP跳板",
+    ),
+  ).toBe(false);
+  expect(config.proxies.some((p: any) => p.name.startsWith("⚡→ "))).toBe(false);
+});

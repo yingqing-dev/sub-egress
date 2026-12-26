@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-26
+
+- Clash、FlClash 和 Stash 订阅新增 `[中转] 🚀 亚洲近邻TCP跳板`（`url-test`，`interval: 600`、`tolerance: 150`），自动聚合港/台/新/韩纯净直连 TCP 节点（剔除 `CDN`、`xhttp`、`hysteria2`/`tuic` 等 UDP 及已有 `dialer-proxy` 节点）。
+- 当同时存在可用亚洲近邻 TCP 跳板和日本纯净 TCP 节点时，保留原节点不动，自动生成 `⚡→ <原节点名>` 链式代理副本（`dialer-proxy` 指向该跳板组，家宽/原生节点优先排序），置顶加入 `[地区·日区] 🇯🇵 日本节点`、主出站与副出站（Stash 不含副出站），且绝不塞回跳板组或动态测速组以防环路。无可用跳板或落地节点时跳过，不影响 Sing-box 与 Base64 输出。
+
 ## [2.2.3] - 2026-12-22
 
 - 业务策略组新增可选 `icon` 字段（仅允许无凭据 `https://` 链接，推荐透明背景 PNG），在 Clash、FlClash 与 Stash 订阅配置中输出对应策略组 `icon`，并在工作台策略组卡片中支持图标预览与编辑。

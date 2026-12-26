@@ -2,7 +2,7 @@
 
 将共享和个人订阅源汇总为设备配置。用户用同一个 `/c/{token}` 地址刷新订阅，服务按账号授权、启用状态和分流规则生成 Clash、FlClash、Stash、Sing-box 或 Base64 输出。
 
-## 2.2.3 快速开始
+## 2.3.0 快速开始
 
 系统 Tailscale 与 TUN 同时开启时，若内网代理节点连接超时，可在设备页填写实际网卡名，例如 `?target=flclash&ts_interface=utun0`。仅 Clash 系配置中 `100.64.0.0/10` 范围内的节点会指定该网卡。在 macOS 浏览器中选择 FlClash 时，设备页预填 `utun0`，其他环境默认留空。预填值不代表实际检测结果，可修改或清空。未传 `ts_interface` 的订阅保持原配置。
 

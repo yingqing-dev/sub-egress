@@ -10,9 +10,13 @@ import {
   DYNAMIC_PREMIUM_GROUP,
   MANUAL_GROUP,
   PREMIUM_GROUP,
+  RELAY_GROUP,
+  RELAY_PREFIX,
   extractDynamicGroups,
   extractRegionSelectors,
+  extractRelayGroup,
   extractSourceGroups,
+  isCleanTcpNode,
   resolveRouteCandidates,
   uniqueStrings,
   type ProxyGroup,
@@ -177,6 +181,7 @@ export function build(
     "REJECT",
     DYNAMIC_GLOBAL_GROUP,
     DYNAMIC_PREMIUM_GROUP,
+    RELAY_GROUP,
     ...groups.map((group) => group.name),
   ]);
   let proxies: ProxyConfig[] = [],
@@ -305,6 +310,44 @@ export function build(
   const dynamic = extractDynamicGroups(runtime);
   const sources = extractSourceGroups(runtime);
   const regional = extractRegionSelectors(dynamic, regions);
+  const relayGroup = extractRelayGroup(proxies, runtime);
+  const relayNames: string[] = [];
+  if (relayGroup) {
+    const jpTargets = proxies
+      .map((proxy, index) => ({ proxy, node: runtime[index]! }))
+      .filter(
+        ({ proxy, node }) =>
+          !node.premium &&
+          node.country === "JP" &&
+          isCleanTcpNode(proxy, node),
+      )
+      .sort((a, b) => {
+        const rank = (name: string) =>
+          /家宽|原生/.test(name) ? 0 : /AnyTLS|\bA\b/.test(name) ? 1 : 2;
+        return rank(a.node.name) - rank(b.node.name);
+      });
+    for (const { proxy, node } of jpTargets) {
+      let clonedName = `${RELAY_PREFIX}${node.name}`;
+      let suffix = 1;
+      while (used.has(clonedName))
+        clonedName = `${RELAY_PREFIX}${node.name} ${++suffix}`;
+      used.add(clonedName);
+      proxies.push({
+        ...proxy,
+        name: clonedName,
+        "dialer-proxy": RELAY_GROUP,
+      });
+      relayNames.push(clonedName);
+    }
+  }
+  const jpRelayNames = relayNames.length ? relayNames : [];
+  if (jpRelayNames.length) {
+    for (const group of regional) {
+      if (group.name.startsWith("[地区·日区]")) {
+        group.proxies = uniqueStrings([...jpRelayNames, ...group.proxies]);
+      }
+    }
+  }
   const standardDynamic = dynamic
     .filter((group) => !group.premium)
     .map((group) => group.name);
@@ -320,6 +363,7 @@ export function build(
   const regionNames = regional.map((group) => group.name);
   const mainCandidates = standard.length
     ? uniqueStrings([
+        ...jpRelayNames,
         ...(standardDynamic.includes(DYNAMIC_GLOBAL_GROUP)
           ? [DYNAMIC_GLOBAL_GROUP]
           : []),
@@ -364,6 +408,7 @@ export function build(
   };
   const terminalCandidates = standard.length
     ? uniqueStrings([
+        ...jpRelayNames,
         ...(dynamic.some((group) => group.country === "JP" && !group.premium)
           ? [
               dynamic.find((group) => group.country === "JP" && !group.premium)!
@@ -469,6 +514,7 @@ export function build(
     ...regional,
     ...sources,
     ...dynamic,
+    ...(relayGroup && jpRelayNames.length ? [relayGroup] : []),
   ].map(groupOutput);
   const fakeIpFilter = [
     ...DNS_CONFIG["fake-ip-filter"],

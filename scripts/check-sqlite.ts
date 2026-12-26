@@ -41,7 +41,7 @@ let child = await start();
 try {
   const html = await (await request("/setup")).text();
   assert.deepEqual(await (await request("/api/version")).json(), {
-    version: "2.2.3",
+    version: "2.3.0",
   });
   assert.ok(html.includes('id="app"'));
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
