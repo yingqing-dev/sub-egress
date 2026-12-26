@@ -13,11 +13,11 @@
   align-items: center;
   gap: 13px;
   min-width: 0;
-  padding: 17px 18px;
-  border: 1px solid var(--edge);
-  border-radius: 15px;
+  padding: 18px 20px;
+  border: none;
+  border-radius: var(--radius-lg);
   background: var(--paper);
-  box-shadow: 0 2px 5px #14294906;
+  box-shadow: var(--shadow-card);
 }
 .summaryIcon {
   display: grid;
@@ -34,16 +34,16 @@
   height: 19px;
 }
 .summaryIcon.green {
-  color: #087153;
-  background: #e1f6ec;
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 .summaryIcon.orange {
-  color: #b26122;
-  background: #fff0de;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 .summaryIcon.purple {
-  color: #6533ae;
-  background: #efe7ff;
+  color: #5856d6;
+  background: rgba(88, 86, 214, 0.12);
 }
 .summaryCard > div {
   min-width: 0;
@@ -118,27 +118,25 @@
   justify-content: center;
   gap: 7px;
   min-height: 36px;
-  padding: 8px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  background: var(--paper);
+  padding: 8px 14px;
+  border: none;
+  border-radius: 99px;
+  background: var(--surface-subtle);
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 580;
   line-height: 1;
   white-space: nowrap;
   transition:
-    border-color 0.15s,
-    background 0.15s,
-    color 0.15s,
-    transform 0.15s;
+    background-color 0.16s var(--ease-apple),
+    color 0.16s var(--ease-apple),
+    transform 0.16s var(--ease-apple);
 }
 .uiBtn:hover:not(:disabled) {
-  border-color: #c7d3e5;
-  background: var(--bg);
+  background: var(--surface-hover);
 }
 .uiBtn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.985);
 }
 .uiBtn svg {
   width: 15px;
@@ -146,47 +144,40 @@
 }
 .uiBtn.compact {
   min-height: 30px;
-  padding: 6px 9px;
-  font-size: 11px;
+  padding: 6px 11px;
+  font-size: 11.5px;
 }
 .uiBtn.primary {
-  border-color: #2857ce;
-  background: #2857ce;
+  background: var(--accent);
   color: #fff;
-  box-shadow: 0 4px 12px #2757d02b;
+  box-shadow: 0 2px 8px rgba(0, 113, 227, 0.24);
 }
 .uiBtn.primary:hover:not(:disabled) {
-  border-color: #1c46ad;
-  background: #1c46ad;
+  background: var(--accent-hover);
 }
 .uiBtn.soft {
-  border-color: transparent;
   background: var(--tint);
   color: var(--accent);
 }
 .uiBtn.soft:hover:not(:disabled) {
-  border-color: transparent;
   background: var(--tint);
   filter: brightness(0.97);
 }
 .uiBtn.ghost {
-  padding-inline: 9px;
-  border-color: transparent;
+  padding-inline: 10px;
   background: transparent;
   color: var(--muted);
 }
 .uiBtn.ghost:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--surface-subtle);
   color: var(--ink);
 }
 .uiBtn.danger {
-  border-color: #f2c9c1;
-  background: #fff3ee;
-  color: #bd4737;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .uiBtn.danger:hover:not(:disabled) {
-  border-color: #eab4a8;
-  background: #ffe9e2;
+  filter: brightness(0.96);
 }
 .uiBtn:disabled {
   opacity: 0.52;
@@ -230,14 +221,16 @@
   align-items: center;
   gap: 8px;
   min-width: min(100%, 220px);
-  height: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  background: var(--bg);
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: var(--surface-subtle);
   color: var(--muted);
+  transition: background-color 0.16s var(--ease-apple), border-color 0.16s var(--ease-apple), box-shadow 0.16s var(--ease-apple);
 }
 .searchBox:focus-within {
+  background: var(--paper);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--tint);
 }
@@ -258,22 +251,23 @@
 .filterTabs {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
-  border-radius: 11px;
-  background: var(--rail);
+  border-radius: 99px;
+  background: var(--surface-subtle);
 }
 .filterTabs button {
-  min-height: 30px;
-  padding: 6px 12px;
-  border-radius: 8px;
+  min-height: 28px;
+  padding: 5px 12px;
+  border-radius: 99px;
   color: var(--muted);
   font-size: 12px;
+  font-weight: 560;
 }
 .filterTabs button.active {
   background: var(--paper);
-  color: var(--accent);
-  box-shadow: 0 1px 4px #17396b22;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 .filterTabs button small {
   margin-left: 4px;
@@ -305,20 +299,20 @@
   color: var(--accent);
 }
 .badge.green {
-  background: #e1f6ec;
-  color: #087153;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .badge.orange {
-  background: #fff0de;
-  color: #a65b20;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .badge.red {
-  background: #ffe9e4;
-  color: #b64435;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .badge.purple {
-  background: #efe7ff;
-  color: #6533ae;
+  background: rgba(88, 86, 214, 0.12);
+  color: #5856d6;
 }
 
 .notice {
@@ -326,22 +320,22 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid #cde8dc;
-  border-radius: 10px;
-  background: #effaf5;
-  color: #09614e;
-  font-size: 12px;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 12.5px;
   line-height: 1.55;
 }
 .notice.error {
-  border-color: #f2c9c1;
-  background: #fff3ee;
-  color: #b64435;
+  border: none;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .notice.info {
-  border-color: var(--edge);
-  background: var(--bg);
+  border: none;
+  background: var(--surface-subtle);
   color: var(--muted);
 }
 .notice svg {
@@ -350,38 +344,14 @@
   height: 15px;
   margin-top: 2px;
 }
-.dark .badge.green,
-.dark .summaryIcon.green,
-.dark .notice {
-  background: #153c32;
-  color: #8de1c0;
-}
-.dark .notice.info {
-  border-color: var(--edge);
-  background: var(--bg);
-  color: var(--muted);
-}
-.dark .badge.orange,
-.dark .summaryIcon.orange {
-  background: #493018;
-  color: #ffbc76;
-}
 .dark .badge.purple,
 .dark .summaryIcon.purple {
-  background: #3b2859;
-  color: #d5b5ff;
-}
-.dark .badge.red,
-.dark .notice.error,
-.dark .uiBtn.danger {
-  border-color: #603732;
-  background: #3d2021;
-  color: #ffaaa0;
+  background: rgba(94, 92, 230, 0.22);
+  color: #a9a8ff;
 }
 .dark .uiBtn.primary {
-  border-color: #7ca1fa;
-  background: #7ca1fa;
-  color: #0d1930;
+  background: var(--accent);
+  color: #0b1120;
 }
 
 .formStack {
@@ -423,15 +393,16 @@
   max-width: none;
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--edge);
+  border: 1px solid transparent;
   border-radius: 10px;
   outline: 0;
-  background: var(--bg);
+  background: var(--surface-subtle);
   color: var(--ink);
-  font: 450 13px/1.45 system-ui;
+  font: 450 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    background-color 0.16s var(--ease-apple),
+    border-color 0.16s var(--ease-apple),
+    box-shadow 0.16s var(--ease-apple);
 }
 .field input:not([type="checkbox"]),
 .textInput {
@@ -443,6 +414,7 @@
 }
 .field :is(input, textarea):focus,
 .textInput:focus {
+  background: var(--paper);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--tint);
 }
