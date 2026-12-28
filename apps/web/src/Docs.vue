@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CliAccess from "./CliAccess.vue";
 import {
   Activity,
   ArrowUpRight,
@@ -77,13 +78,14 @@ const parameters = [
       </div>
     </section>
 
+    <CliAccess />
+
     <section>
       <div class="panelHead">
         <div>
           <h2>接口概览</h2>
-          <p>当前版本提供设备订阅、工作台读取和健康检查三个入口。</p>
+          <p>设备订阅、工作台读取和健康检查的常用入口。</p>
         </div>
-        <span class="badge blue">v2.0</span>
       </div>
       <div class="endpointGrid">
         <article
@@ -171,6 +173,9 @@ const parameters = [
 </template>
 
 <style scoped>
+.docs {
+  grid-template-columns: minmax(0, 1fr);
+}
 .docsHero {
   display: flex;
   align-items: center;

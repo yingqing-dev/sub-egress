@@ -5,7 +5,9 @@ import { resolve, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import rootPackage from "../package.json" with { type: "json" };
 
-const executable = resolve(process.argv[2] ?? "dist/sub-egress");
+const executable = resolve(
+  process.argv.slice(2).find((a) => a !== "--with-cli") ?? "dist/sub-egress",
+);
 const directory = mkdtempSync(join(tmpdir(), "sub-egress 验证-"));
 const port = "18210";
 const origin = "http://127.0.0.1:" + port;
@@ -92,6 +94,59 @@ try {
     premium: false,
   };
   assert.equal((await request("/api/sources", source, cookie)).status, 200);
+  const cli = resolve("dist/sub-egress-cli");
+  if (process.argv.includes("--with-cli")) {
+    const key = (await (
+      await request(
+        "/api/security/api",
+        { name: "isolated-test", days: 1 },
+        cookie,
+      )
+    ).json()) as { value: string };
+    function command(
+      binary: string,
+      args: string[],
+      expected = 0,
+      input?: string,
+    ) {
+      const child = Bun.spawnSync([binary, ...args], {
+        cwd: directory,
+        env: {
+          HOME: directory,
+          PATH: process.env.PATH,
+          DB_PROVIDER: "invalid",
+        },
+        stdin: input ? Buffer.from(input) : "ignore",
+        timeout: 15000,
+      });
+      const stdout = child.stdout.toString();
+      assert.ok(
+        !stdout.includes(key.value) &&
+          !child.stderr.toString().includes(key.value),
+      );
+      const result = JSON.parse(stdout);
+      assert.equal(child.exitCode, expected, result.code);
+      return result;
+    }
+    command(cli, ["login", "--server", origin, "--token-stdin"], 0, key.value);
+    assert.equal(command(executable, ["status"]).data.role, "admin");
+    assert.equal(
+      command(cli, ["rules", "check", "example.org"]).data.prediction,
+      true,
+    );
+    const plan = command(cli, ["regions", "enable", "TW"], 10);
+    const confirmed = command(executable, plan.nextCommand.split(" ").slice(1));
+    assert.equal(confirmed.data.verified, true);
+    assert.equal(confirmed.data.generated, false);
+    assert.equal(command(cli, ["regions", "enable", "TW"]).data.changed, false);
+    assert.equal(
+      command(cli, ["subscription", "inspect", "--target", "stash"]).data
+        .target,
+      "stash",
+    );
+    command(cli, ["logout"]);
+    command(executable, ["status"], 3);
+  }
   const link = (await (
     await request("/api/link", undefined, cookie)
   ).json()) as { path: string };

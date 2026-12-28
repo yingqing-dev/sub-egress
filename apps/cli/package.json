@@ -1,0 +1,8 @@
+{
+  "name": "@egress/cli",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@egress/contracts": "workspace:*"
+  }
+}

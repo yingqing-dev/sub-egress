@@ -43,7 +43,9 @@ app.use("*", async (c, next) => {
   if (
     c.req.header("host") !== "127.0.0.1:8100" ||
     (origin && origin !== `http://${host}`) ||
-    (!["GET", "HEAD"].includes(c.req.method) && !origin)
+    (!["GET", "HEAD"].includes(c.req.method) &&
+      !origin &&
+      !c.req.header("authorization"))
   )
     return c.text("Forbidden", 403);
   c.header("X-Frame-Options", "DENY");

@@ -137,6 +137,9 @@ export function build(
   native = "",
   terminal = 7898,
   regions = "JP",
+  inspect?: (
+    groups: { name: string; type: string; proxies: string[] }[],
+  ) => void,
 ) {
   const stash = options.client === "stash";
   const mainName = "[" + port + "] 主出站",
@@ -155,6 +158,7 @@ export function build(
           proxies: [mainName, PREMIUM_GROUP, terminalName, "DIRECT"],
         },
       );
+    inspect?.(selectors);
     return {
       type: "text/yaml",
       body: stringify({
@@ -290,13 +294,31 @@ export function build(
           .join("\n"),
       ).toString("base64"),
     };
-  if (options.format === "sing-box")
-    return {
-      type: "application/json",
-      body: JSON.stringify(
-        buildSing(proxies, runtime, rules, native, groups, port, regions),
+  if (options.format === "sing-box") {
+    const config = buildSing(
+      proxies,
+      runtime,
+      rules,
+      native,
+      groups,
+      port,
+      regions,
+    );
+    inspect?.(
+      config.outbounds.flatMap((o) =>
+        "outbounds" in o && Array.isArray(o.outbounds)
+          ? [
+              {
+                name: String(o.tag),
+                type: String(o.type),
+                proxies: o.outbounds,
+              },
+            ]
+          : [],
       ),
-    };
+    );
+    return { type: "application/json", body: JSON.stringify(config) };
+  }
 
   const standard = runtime
     .filter((node) => !node.premium && !node.manual && !node.dialer)
@@ -516,6 +538,7 @@ export function build(
     ...dynamic,
     ...(relayGroup && jpRelayNames.length ? [relayGroup] : []),
   ].map(groupOutput);
+  inspect?.(proxyGroups);
   const fakeIpFilter = [
     ...DNS_CONFIG["fake-ip-filter"],
     ...rules

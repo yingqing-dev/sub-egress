@@ -338,8 +338,9 @@ async function copySecret() {
               <span class="countPill">{{ apiKeys.length }}</span>
             </div>
             <p>
-              供脚本或工具通过 API
-              只读访问工作台。不能获取设备订阅令牌，也不能修改账号或配置。
+              供 CLI
+              和脚本按账号权限读写配置、刷新来源和测活。管理员令牌可修改平台设置。
+              <RouterLink to="/docs#cli">CLI 与 Skill 安装指引</RouterLink>
             </p>
           </div>
           <button class="uiBtn primary" @click="openApiDialog()">
@@ -701,7 +702,7 @@ async function copySecret() {
       :description="
         editingApi
           ? '只修改名称，令牌值和有效期不变。已接入的脚本无需更新。'
-          : '用于只读访问工作台 API。完整令牌只在创建时显示一次。'
+          : '可按账号权限读写工作台配置。完整令牌只在创建时显示一次。'
       "
       size="sm"
     >

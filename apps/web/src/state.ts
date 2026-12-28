@@ -77,11 +77,15 @@ export async function request(
   path: string,
   method = "GET",
   body?: unknown,
+  revision?: string,
 ): Promise<unknown> {
   const r = await fetch("/api/" + path, {
     method,
     body: JSON.stringify(body),
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(revision ? { "If-Match": revision } : {}),
+    },
   });
   if (!r.ok) {
     const id =
@@ -111,11 +115,13 @@ export function useSave() {
       path,
       method,
       data,
+      revision,
     }: {
       path: string;
       method?: string;
       data: unknown;
-    }) => request(path, method ?? "PUT", data),
+      revision?: string;
+    }) => request(path, method ?? "PUT", data, revision),
     onSuccess: () => client.invalidateQueries({ queryKey: ["workspace"] }),
   });
 }

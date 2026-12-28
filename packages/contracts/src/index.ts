@@ -1,3 +1,5 @@
+export * from "./commands";
+export * from "./regions";
 import { z } from "zod";
 export const member = z.object({
   id: z.number(),
@@ -166,6 +168,7 @@ export const personalProfile = z
   })
   .strict();
 export const workspace = z.object({
+  platformRevision: z.string().optional(),
   theme: z.enum(["light", "dark", "system"]).nullish(),
   me: member.extend(personalProfile.partial().shape),
   members: z.array(member),

@@ -14,3 +14,8 @@
 !packages/*/package.json
 !packages/*/src/
 !packages/*/src/**
+
+!apps/cli/skills/
+!apps/cli/skills/**
+!scripts/
+!scripts/install.ps1

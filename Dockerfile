@@ -2,6 +2,7 @@ ARG BUN_IMAGE=oven/bun:1.5.0
 FROM ${BUN_IMAGE} AS workspace
 WORKDIR /app
 COPY package.json bun.lock tsconfig.json ./
+COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/builders/package.json packages/builders/
@@ -13,6 +14,7 @@ COPY packages/ui/package.json packages/ui/
 
 FROM workspace AS build
 RUN bun install --frozen-lockfile
+COPY scripts/install.ps1 scripts/
 COPY apps apps
 COPY packages packages
 RUN bun run build

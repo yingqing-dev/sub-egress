@@ -1,3 +1,4 @@
+import { agentRoutes, revision } from "./agent";
 import rootPackage from "../../../package.json" with { type: "json" };
 import { Hono } from "hono";
 import { randomBytes } from "node:crypto";
@@ -20,14 +21,18 @@ import {
   renameAccount,
   saveSettings,
   platformRows,
+  platformSnapshot,
+  replacePlatform,
   setPlatform,
   visible,
   token,
   defaults,
   type DB,
+  type Account,
 } from "@egress/database";
 import {
   workspace,
+  type Workspace,
   personalProfile,
   settings,
   platform,
@@ -64,6 +69,42 @@ export function createApp(
   return management(app, db, localUser, options);
 }
 
+export async function generateSubscription(
+  db: DB,
+  user: Account,
+  platform: Workspace["platform"],
+  options: Parameters<typeof build>[1],
+  inspect?: Parameters<typeof build>[8],
+) {
+  const sources = (await visible(db, user.id)).filter((s) => s.enabled);
+  const entries = sources
+    .sort((left, right) => left.id - right.id)
+    .flatMap((s) =>
+      s.proxies.map((config) => ({
+        config,
+        premium: s.premium,
+        source: s.name,
+        sourceId: s.id,
+      })),
+    );
+  entries.sort(
+    (left, right) =>
+      Number(left.config.legacy_order ?? Infinity) -
+      Number(right.config.legacy_order ?? Infinity),
+  );
+  const output = build(
+    entries,
+    options,
+    [...platform.rules, ...user.settings.rules],
+    user.settings.port,
+    user.settings.groups ?? defaultGroups,
+    [platform.native, user.settings.native].filter(Boolean).join("\n"),
+    user.settings.terminal,
+    platform.regions,
+    inspect,
+  );
+  return { sources, output };
+}
 export function subscriptions(db: DB, origin: string) {
   const app = new Hono();
   app.onError((_, context) => context.text("Unavailable", 503));
@@ -83,31 +124,11 @@ export function subscriptions(db: DB, origin: string) {
       global.value.target,
     );
     if (!options) return c.text("Invalid options", 400);
-    const sources = (await visible(db, user.id)).filter((s) => s.enabled);
-    const entries = sources
-      .sort((left, right) => left.id - right.id)
-      .flatMap((s) =>
-        s.proxies.map((config) => ({
-          config,
-          premium: s.premium,
-          source: s.name,
-          sourceId: s.id,
-        })),
-      );
-    entries.sort(
-      (left, right) =>
-        Number(left.config.legacy_order ?? Infinity) -
-        Number(right.config.legacy_order ?? Infinity),
-    );
-    const output = build(
-      entries,
+    const { sources, output } = await generateSubscription(
+      db,
+      user,
+      global.value,
       options,
-      [...global.value.rules, ...user.settings.rules],
-      user.settings.port,
-      user.settings.groups ?? defaultGroups,
-      [global.value.native, user.settings.native].filter(Boolean).join("\n"),
-      user.settings.terminal,
-      global.value.regions,
     );
     const title = options.title || user.settings.title;
     c.header(
@@ -146,6 +167,7 @@ function management(
   app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
   auth(app, db, { ...options, localUser });
   resources(app, db);
+  agentRoutes(app, db, generateSubscription);
   const share = options.sharing;
   if (share) {
     app.get("/api/admin/sharing", (context) => context.json(share.status()));
@@ -259,6 +281,7 @@ function management(
         theme: me.theme,
         members,
         platform: global?.value,
+        platformRevision: global && revision(global.value),
         settings: me.settings,
         sources: sources.map((s) => ({
           ...s,
@@ -328,8 +351,16 @@ function management(
   app.put("/api/admin/platform", async (c) => {
     const data = platform.safeParse(await c.req.json().catch(() => null));
     if (!data.success) return c.text("设置格式错误", 400);
-    await setPlatform(db, data.data);
-    return c.json({ ok: true });
+    const match = c.req.header("if-match");
+    if (match !== undefined) {
+      const snapshot = await platformSnapshot(db);
+      if (
+        match !== revision(snapshot.value) ||
+        !(await replacePlatform(db, snapshot.raw, data.data))
+      )
+        return c.text("平台配置已更新，请核对最新内容后重新保存。", 412);
+    } else await setPlatform(db, data.data);
+    return c.json({ ok: true, platformRevision: revision(data.data) });
   });
   app.post("/api/admin/users", async (c) => {
     const parsed = newMember.safeParse(await c.req.json().catch(() => null));

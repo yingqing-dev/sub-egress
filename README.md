@@ -2,7 +2,37 @@
 
 将共享和个人订阅源汇总为设备配置。用户用同一个 `/c/{token}` 地址刷新订阅，服务按账号授权、启用状态和分流规则生成 Clash、FlClash、Stash、Sing-box 或 Base64 输出。
 
-## 2.3.2 快速开始
+## CLI 与 Agent Skill
+
+两种发行包都安装为 `sub-egress`，支持同路径互换。已有实例选 `cli`，需要本机运行服务选 `full`。macOS ARM64 和 Linux x64 支持两种发行包，Windows x64 提供纯 CLI。完整版无参数启动服务，纯 CLI 无参数显示帮助。
+
+从 [发布页](https://github.com/yingqing-dev/sub-egress/releases) 选取含安装脚本和对应平台清单的版本。使用本地构建产物时，在仓库根目录执行以下命令。
+
+```sh
+bun install --frozen-lockfile
+bun run build:packages
+bash scripts/install.sh --from dist/release --edition cli
+~/.local/bin/sub-egress version
+~/.local/bin/sub-egress skill status
+```
+
+在线安装时从发布页下载 `install.sh`，在下载目录执行 `bash install.sh --edition cli`。Windows 执行 `.\install.ps1`，默认安装到 `$env:LOCALAPPDATA\sub-egress`。安装器校验 SHA-256，默认同步到 `~/.agents/skills/sub-egress`。使用绝对路径或将安装目录加入 PATH，并重载 Agent 技能。工作台「接口文档 → CLI 与 Agent Skill」提供可复制的安装指引。
+
+在「个人账号 → 订阅与访问令牌」创建个人访问令牌，在终端隐藏输入。将下方源站替换为自己的管理地址。多个实例用 `--profile NAME` 指定。
+
+```sh
+sub-egress login --server https://example.org
+sub-egress status
+sub-egress capabilities
+sub-egress nodes list --region TW
+sub-egress rules check example.org
+sub-egress regions enable TW
+sub-egress subscription inspect --target clash
+```
+
+`regions enable` 和 `regions disable` 修改平台设置。退出码 10 表示生成预览，核对影响后执行返回的 `nextCommand`。默认输出 JSON。详见 [命令与升级指南](docs/cli-skill/usage.md)。
+
+## 2.4.0 快速开始
 
 系统 Tailscale 与 TUN 同时开启时，若内网代理节点连接超时，可在设备页填写实际网卡名，例如 `?target=flclash&ts_interface=utun0`。仅 Clash 系配置中 `100.64.0.0/10` 范围内的节点会指定该网卡。在 macOS 浏览器中选择 FlClash 时，设备页预填 `utun0`，其他环境默认留空。预填值不代表实际检测结果，可修改或清空。未传 `ts_interface` 的订阅保持原配置。
 
@@ -47,12 +77,13 @@ Kubernetes 部署示例见 [k8s/deployment.yaml](k8s/deployment.yaml)。将镜�
 
 在 Mac arm64 使用 Bun 1.5.0 执行 `bun install --frozen-lockfile`、`bun run build:aot`，得到 `dist/sub-egress`，再用 `bun run check:sqlite` 验证首装和重启。程序内嵌 Vue 和 SQLite，无需另装 Bun 或复制源码。使用 PG 时通过进程环境传入配置。
 
-GitHub 的 `Standalone binaries` 工作流可手动构建，发布 Release 后仅附加 macOS ARM64 产物及 SHA-256 校验文件。AOT 属于实验能力，Docker 始终直接运行源码，不依赖该工作流。
+GitHub 的 `Standalone binaries` 工作流可手动构建，发布 Release 后附加多平台产物、安装脚本、清单和 SHA-256 校验文件。AOT 属于实验能力，Docker 始终直接运行源码，不依赖该工作流。
 
 ## 代码导航
 
 | 路径 | 职责 |
 | --- | --- |
+| [apps/cli](apps/cli/src) | HTTP 管理客户端、[Agent Skill](apps/cli/skills/sub-egress/SKILL.md) 与发行包更新 |
 | [apps/api](apps/api/src) | Hono API、认证、订阅分发、同步与测活 |
 | [apps/web](apps/web/src) | Vue 工作台、设备订阅与管理界面 |
 | [packages](packages) | 协议解析、配置生成、契约、数据库和共享组件 |

@@ -305,23 +305,26 @@ export function resources(app: Service, db: DB) {
   app.post("/api/ping", async (context) => {
     const input = z
       .union([
-        z
-          .object({
-            feed: z.number().int(),
-            index: z.number().int().nonnegative(),
-          })
-          .partial(),
         z.object({
           nodes: z
             .array(
               z.object({
                 feed: z.number().int(),
                 index: z.number().int().nonnegative(),
+                revision: z.number().int().optional(),
               }),
             )
             .min(1)
             .max(5000),
         }),
+        z
+          .object({
+            feed: z.number().int(),
+            index: z.number().int().nonnegative(),
+          })
+          .partial()
+          .strict()
+          .refine((v) => v.index === undefined || v.feed !== undefined),
       ])
       .safeParse(await body(context));
     if (!input.success) return context.text("参数错误", 400);
@@ -342,6 +345,18 @@ export function resources(app: Service, db: DB) {
         ),
     );
     if (!sources.length) return context.text("无可用节点", 404);
+    if (
+      "nodes" in input.data &&
+      input.data.nodes.some((item) => {
+        const source = sources.find((s) => s.id === item.feed);
+        return (
+          !source ||
+          !source.proxies[item.index] ||
+          (item.revision !== undefined && source.revision !== item.revision)
+        );
+      })
+    )
+      return context.text("节点列表已变更，请重新选择", 409);
     for (const source of sources) {
       const selection = requested
         .filter((item) => item.feed === source.id)

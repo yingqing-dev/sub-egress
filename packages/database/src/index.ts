@@ -320,6 +320,44 @@ export function setPlatform(db: DB, value: Workspace["platform"]) {
     ? db.update(lite.globals).set({ value }).where(eq(lite.globals.id, 1))
     : db.update(globals).set({ value }).where(eq(globals.id, 1));
 }
+// Keep the exact stored representation for compare-and-swap, including legacy SQLite whitespace.
+export async function platformSnapshot(db: DB) {
+  const [row] =
+    "sqlite" in db
+      ? await db
+          .select({ raw: sql<string>`cast(${lite.globals.value} as text)` })
+          .from(lite.globals)
+          .where(eq(lite.globals.id, 1))
+      : await db
+          .select({ raw: sql<string>`${globals.value}::text` })
+          .from(globals)
+          .where(eq(globals.id, 1));
+  if (!row) throw Error("平台配置不可用");
+  return { raw: row.raw, value: JSON.parse(row.raw) as Workspace["platform"] };
+}
+export async function replacePlatform(
+  db: DB,
+  raw: string,
+  value: Workspace["platform"],
+) {
+  const updated =
+    "sqlite" in db
+      ? await db
+          .update(lite.globals)
+          .set({ value })
+          .where(
+            and(eq(lite.globals.id, 1), sql`${lite.globals.value} = ${raw}`),
+          )
+          .returning({ id: lite.globals.id })
+      : await db
+          .update(globals)
+          .set({ value })
+          .where(
+            and(eq(globals.id, 1), sql`${globals.value} = ${raw}::text::jsonb`),
+          )
+          .returning({ id: globals.id });
+  return updated.length === 1;
+}
 export function addFeed(db: DB, source: typeof feeds.$inferInsert) {
   return "sqlite" in db
     ? db.insert(lite.feeds).values(source).returning()

@@ -33,6 +33,12 @@
         "yaml": "^2.9.1",
       },
     },
+    "apps/cli": {
+      "name": "@egress/cli",
+      "dependencies": {
+        "@egress/contracts": "workspace:*",
+      },
+    },
     "apps/web": {
       "name": "@egress/web",
       "version": "0.0.0",
@@ -115,6 +121,8 @@
     "@egress/api": ["@egress/api@workspace:apps/api"],
 
     "@egress/builders": ["@egress/builders@workspace:packages/builders"],
+
+    "@egress/cli": ["@egress/cli@workspace:apps/cli"],
 
     "@egress/contracts": ["@egress/contracts@workspace:packages/contracts"],
 

@@ -1,0 +1,342 @@
+import { join } from "node:path";
+import { isIP } from "node:net";
+import { domainToASCII } from "node:url";
+import type { Workspace } from "@egress/contracts";
+import { connect, logout, profileName, type RequestApi } from "./client";
+import { Failure, integer, usage, type parse } from "./commands";
+import { base, privateDirectory, read, save, regular } from "./files";
+type Input = ReturnType<typeof parse>;
+type Connection = Awaited<ReturnType<typeof connect>>;
+type Regions = {
+  configured: string;
+  all: boolean;
+  regions: {
+    code: string;
+    enabled: boolean;
+    selector: string;
+    count: number;
+  }[];
+};
+type Summary = {
+  target: string;
+  supportsGroups: boolean;
+  groups: {
+    name: string;
+    first: string | null;
+    count: number;
+    type: string;
+    references: string[];
+  }[];
+};
+type Plan = {
+  action: string;
+  code: string;
+  before: string;
+  after: string;
+  expanded: boolean;
+  changed: boolean;
+  unknown: string[];
+  revision: string;
+};
+type SavedPlan = Plan & {
+  profile: string;
+  server: string;
+  id: number;
+  expires: number;
+};
+function paginate(items: unknown[], options: Input["options"]) {
+  const limit = integer(options.limit ?? "50", 1, 500);
+  const offset = integer(options.offset ?? "0");
+  return {
+    total: items.length,
+    offset,
+    limit,
+    items: items.slice(offset, offset + limit),
+  };
+}
+function sourceInfo(s: Workspace["sources"][number]) {
+  const {
+    id,
+    name,
+    enabled,
+    subscribed,
+    shared,
+    premium,
+    count,
+    checked,
+    status,
+    remote,
+    revision,
+  } = s;
+  return {
+    id,
+    name,
+    enabled,
+    subscribed,
+    shared,
+    premium,
+    count,
+    checked,
+    status,
+    remote,
+    revision,
+  };
+}
+function nodeInfo(w: Workspace, n: Workspace["nodes"][number]) {
+  const { feed, index, name, region, type, premium, manual, dialer, latency } =
+    n;
+  return {
+    feed,
+    index,
+    name,
+    region,
+    type,
+    premium,
+    manual,
+    dialer,
+    latency,
+    revision: w.sources.find((s) => s.id === feed)?.revision,
+  };
+}
+async function verify(request: RequestApi, plan: Plan) {
+  const state = await request<Regions>("regions");
+  const item = state.regions.find((r) => r.code === plan.code);
+  if (!item || item.enabled !== (plan.action === "enable"))
+    throw new Failure(8, "VERIFY_FAILED", "地区设置与预期不符，请重新查询");
+  const summary = await request<Summary>("subscription/summary?target=clash");
+  const group = summary.groups.find((g) => g.name === item.selector);
+  const generated = !!group;
+  if (generated !== (item.enabled && item.count > 0))
+    throw new Failure(
+      8,
+      "VERIFY_FAILED",
+      "生成结果与可用节点不一致，请核对订阅",
+      { ...item, generated },
+    );
+  return {
+    ...plan,
+    verified: true,
+    generated,
+    count: item.count,
+    group: group ?? null,
+    scope: "platform",
+    countsScope: "account",
+  };
+}
+async function regionChange(
+  { name, value, options }: Input,
+  { account, request }: Connection,
+) {
+  const action = name.split(" ")[1]!;
+  const code = value.toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) usage("请输入两位地区代码");
+  const { profile, server, id } = account;
+  const dir = join(base, "plans");
+  const planId = options.confirm;
+  if (!planId) {
+    const plan = await request<Plan>("admin/regions/preview", "POST", {
+      code,
+      action,
+    });
+    if (!plan.changed) return verify(request, plan);
+    const state = await request<Regions>("regions");
+    const count = state.regions.find((r) => r.code === code)?.count;
+    privateDirectory(dir);
+    const key = crypto.randomUUID();
+    const expires = Date.now() + 600000;
+    save(
+      join(dir, key + ".json"),
+      JSON.stringify({ ...plan, profile, server, id, expires }),
+    );
+    const warnings = [];
+    if (plan.expanded)
+      warnings.push(
+        "通配将替换为显式列表，未来新增地区需手动启用。请确认此影响。",
+      );
+    if (plan.unknown.length) warnings.push("保留已有未知地区代码");
+    if (!count && action === "enable")
+      warnings.push("当前账号暂无符合条件的节点");
+    throw new Failure(10, "PREVIEW", "待确认", {
+      ...plan,
+      profile,
+      server,
+      id,
+      count,
+      countsScope: "account",
+      expires,
+      planId: key,
+      warnings,
+      nextCommand:
+        "sub-egress " +
+        name +
+        " " +
+        code +
+        " --profile " +
+        profile +
+        " --confirm " +
+        key,
+    });
+  }
+  if (!/^[a-f0-9-]{36}$/.test(planId)) usage("计划 ID 无效");
+  const path = join(dir, planId + ".json");
+  const plan = regular(path) ? read<SavedPlan>(path) : null;
+  if (
+    !plan ||
+    plan.expires <= Date.now() ||
+    plan.profile !== profile ||
+    plan.id !== id ||
+    plan.server !== server ||
+    plan.code !== code ||
+    plan.action !== action
+  )
+    throw new Failure(7, "INVALID_PLAN", "计划过期或操作不匹配，请重新预览");
+  let result: Plan;
+  try {
+    result = await request<Plan>(
+      "admin/regions",
+      "PATCH",
+      { action, code },
+      plan.revision,
+    );
+  } catch (err) {
+    if (!(err instanceof Failure) || err.exit !== 8) throw err;
+    try {
+      return {
+        ...(await verify(request, plan)),
+        changed: null,
+        recovered: true,
+      };
+    } catch {
+      throw err;
+    }
+  }
+  try {
+    return await verify(request, result);
+  } catch (err) {
+    if (err instanceof Failure && err.exit === 8) throw err;
+    throw new Failure(
+      8,
+      "SAVED_UNVERIFIED",
+      "平台已保存，生成结果待核对",
+      result,
+    );
+  }
+}
+export async function online(input: Input) {
+  const { name, options, value } = input;
+  if (options.limit) integer(options.limit, 1, 500);
+  if (options.offset) integer(options.offset);
+  const profile = profileName(options.profile, name === "login");
+  if (name === "logout") return logout(profile);
+  const connection = await connect(
+    profile,
+    name === "login" ? options : undefined,
+  );
+  const { account, request } = connection;
+  if (["status", "login", "capabilities"].includes(name)) return account;
+  if (!account.operations.includes(name))
+    throw new Failure(
+      account.protocol ? 4 : 6,
+      account.protocol ? "FORBIDDEN" : "UNSUPPORTED",
+      "账号或实例未提供此操作",
+    );
+  switch (name) {
+    case "regions list":
+      return request<Regions>("regions");
+    case "regions enable":
+    case "regions disable":
+      return regionChange(input, connection);
+    case "subscription inspect": {
+      const target = options.target ?? "clash";
+      const { groups, ...info } = await request<Summary>(
+        "subscription/summary?target=" + encodeURIComponent(target),
+      );
+      return { ...info, ...paginate(groups, options) };
+    }
+    case "rules check": {
+      const domain = domainToASCII(value);
+      if (
+        !isIP(value) &&
+        (!domain || !/^[\p{L}\p{N}.-]+$/u.test(value) || !domain.includes("."))
+      )
+        usage("请仅提供域名或 IP");
+      const { targetGroup, category, matchedRule, source, effectiveNote } =
+        await request<Record<string, string>>(
+          "routing/check?query=" + encodeURIComponent(value),
+        );
+      return {
+        prediction: true,
+        targetGroup,
+        category,
+        matchedRule,
+        source,
+        effectiveNote,
+      };
+    }
+    case "rules list":
+      return paginate(
+        (await request<{ lines: string[] }>("routing")).lines,
+        options,
+      );
+  }
+  const w = await request<Workspace>("workspace");
+  if (name === "groups list")
+    return paginate(
+      w.settings.groups.map(({ name, enabled, default_target }) => ({
+        name,
+        enabled,
+        default_target,
+      })),
+      options,
+    );
+  if (name === "sources list")
+    return paginate(w.sources.map(sourceInfo), options);
+  if (name === "sources show" || name === "sources refresh") {
+    const id = integer(value, 1);
+    const s = w.sources.find((x) => x.id === id);
+    if (!s) usage("找不到指定来源");
+    if (name === "sources show") return sourceInfo(s);
+    if (!s.remote) usage("来源不支持远程刷新");
+    await request("sources/" + id, "POST");
+    const refreshed = await request<Workspace>("workspace").catch(() => null);
+    const latest = refreshed?.sources.find((x) => x.id === id);
+    if (!latest || latest.revision <= s.revision)
+      throw new Failure(8, "UNVERIFIED", "已请求刷新，请核对来源状态");
+    return sourceInfo(latest);
+  }
+  if (name === "nodes list")
+    return paginate(
+      w.nodes
+        .filter(
+          (n) => !options.region || n.region === options.region.toUpperCase(),
+        )
+        .map((n) => nodeInfo(w, n)),
+      options,
+    );
+  if (name === "nodes ping") {
+    const feed = integer(options.feed, 1),
+      index = integer(options.index);
+    const n = w.nodes.find((n) => n.feed === feed && n.index === index);
+    if (!n) usage("找不到指定节点");
+    const { revision } = nodeInfo(w, n);
+    if (
+      revision === undefined ||
+      (options.revision !== undefined && integer(options.revision) !== revision)
+    )
+      throw new Failure(7, "STALE_NODE", "请重新选择节点");
+    await request("ping", "POST", { nodes: [{ feed, index, revision }] });
+    const after = await request<Workspace>("workspace").catch(() => null);
+    const found = after?.nodes.find(
+      (n) => n.feed === feed && n.index === index,
+    );
+    if (
+      !after ||
+      !found ||
+      !found.latency ||
+      nodeInfo(after, found).revision !== revision
+    )
+      throw new Failure(8, "UNVERIFIED", "测活后请重新核对节点");
+    return nodeInfo(after, found);
+  }
+  usage("未知操作");
+}

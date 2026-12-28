@@ -13,7 +13,7 @@ import {
   ChevronRight,
 } from "@lucide/vue";
 import FieldSelect from "@egress/ui/FieldSelect.vue";
-import type { Workspace } from "@egress/contracts";
+import { regions, type Workspace } from "@egress/contracts";
 import { useSave } from "./state";
 const props = defineProps<{ nodes: Workspace["nodes"] }>();
 const region = ref(""),
@@ -40,16 +40,6 @@ function options(key: "region" | "type" | "source") {
 }
 const keyOf = (node: Workspace["nodes"][number]) =>
   node.feed + "-" + node.index;
-const regionGroups = [
-  ["HK", "🇭🇰", "港区", "香港最佳低延迟"],
-  ["JP", "🇯🇵", "日区", "日本最佳低延迟"],
-  ["SG", "🇸🇬", "狮城", "新加坡最佳低延迟"],
-  ["TW", "🇨🇳", "台区", "台湾最佳低延迟"],
-  ["US", "🇺🇸", "美区", "美国最佳低延迟"],
-  ["KR", "🇰🇷", "韩区", "韩国最佳低延迟"],
-  ["GB", "🇬🇧", "英区", "英国最佳低延迟"],
-  ["DE", "🇩🇪", "德区", "德国最佳低延迟"],
-] as const;
 type DynamicGroup = {
   name: string;
   type: "url-test" | "fallback";
@@ -67,7 +57,7 @@ const dynamicGroups = computed<DynamicGroup[]>(() => {
     (node) => !node.manual && !node.dialer && node.premium,
   );
   const groups: DynamicGroup[] = [];
-  for (const [code, flag, short, label] of regionGroups) {
+  for (const { code, flag, short, label } of regions) {
     const nodes = standard.filter((node) => node.region === code);
     if (!nodes.length) continue;
     groups.push({

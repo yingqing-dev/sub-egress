@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-29
+
+- 新增同名纯 CLI 和完整发行包，内嵌 Agent Skill、离线帮助、安装校验、更新与回退。工作台接口文档提供安装提示词和可用下载。
+- 新增按实例授权、来源与节点查询、单源刷新、指定节点测活、规则命中预测、订阅组摘要及地区选择器预览与条件更新。
+- 平台表单检测并发保存冲突。修复批量节点列表可能被解析为空筛选条件的问题。
+
 ## [2.3.2] - 2026-12-28
 
 - 工作台视觉改版为「精密控制台（石墨纸面 + 信号橙）」风格（同步适配深色模式）：

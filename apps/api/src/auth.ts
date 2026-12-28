@@ -140,10 +140,14 @@ export async function revoke(db: DB, id: number) {
 function allowsApiKey(method: string, path: string) {
   if (["GET", "HEAD"].includes(method))
     return (
+      path === "/api/capabilities" ||
+      path === "/api/regions" ||
+      path === "/api/subscription/summary" ||
       path === "/api/workspace" ||
       path === "/api/routing" ||
       path === "/api/routing/check"
     );
+  if (method === "PATCH") return path === "/api/admin/regions";
   if (method === "PUT")
     return (
       path === "/api/settings" ||
@@ -152,6 +156,7 @@ function allowsApiKey(method: string, path: string) {
     );
   if (method === "POST")
     return (
+      path === "/api/admin/regions/preview" ||
       path === "/api/sources" ||
       path === "/api/sources/probe" ||
       path === "/api/sources/refresh-all" ||

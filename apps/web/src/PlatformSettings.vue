@@ -13,13 +13,19 @@ import {
   SlidersHorizontal,
   UserPlus,
 } from "@lucide/vue";
-import type { Rule, Workspace } from "@egress/contracts";
+import {
+  regionCodes,
+  regions,
+  type Rule,
+  type Workspace,
+} from "@egress/contracts";
 import FieldSelect from "@egress/ui/FieldSelect.vue";
 import DirectedRules from "./DirectedRules.vue";
-import { cloneValue, useSave } from "./state";
+import { cloneValue, useSave, request } from "./state";
 
 const props = defineProps<{ model: Workspace }>();
-const source = cloneValue(props.model.platform);
+let revision = props.model.platformRevision;
+let source = cloneValue(props.model.platform);
 const config = ref({
   ...source,
   registration: source.registration ?? false,
@@ -44,21 +50,16 @@ const nativeCount = computed(
       .filter((line) => line && !line.startsWith("#")).length,
 );
 const regionCount = computed(() => {
-  const value = config.value.regions.trim();
-  if (!value) return 0;
-  if (["*", "ALL"].includes(value.toUpperCase())) return 8;
-  return new Set(
-    value
-      .toUpperCase()
-      .split(/[,\s，]+/)
-      .map((item) => item.trim())
-      .filter(Boolean),
-  ).size;
+  const values = regionCodes(config.value.regions);
+  return values.includes("*") || values.includes("ALL")
+    ? regions.length
+    : values.length;
 });
 async function submit() {
   feedback.value = undefined;
   try {
-    await save.mutateAsync({
+    const result = await save.mutateAsync({
+      revision,
       path: "admin/platform",
       method: "PUT",
       data: {
@@ -71,11 +72,43 @@ async function submit() {
         native: config.value.native.trim(),
       },
     });
+    revision = (result as { platformRevision?: string }).platformRevision;
+    source = cloneValue({ ...config.value, rules: rules.value });
     feedback.value = {
       kind: "success",
       text: "平台默认配置已保存，新生成的订阅和后续后台任务使用新配置。",
     };
   } catch (failure) {
+    if (
+      failure instanceof Error &&
+      "status" in failure &&
+      failure.status === 412
+    ) {
+      const latest = (await request("workspace").catch(
+        () => null,
+      )) as Workspace | null;
+      if (latest) {
+        const fields = (
+          Object.keys({
+            ...source,
+            ...latest.platform,
+          }) as (keyof Workspace["platform"])[]
+        ).filter(
+          (k) =>
+            JSON.stringify(source[k]) !== JSON.stringify(latest.platform[k]),
+        );
+        feedback.value = {
+          kind: "error",
+          text:
+            "平台配置已更新（" +
+            fields.join("、") +
+            "）。当前地区为 " +
+            (latest.platform.regions ?? "JP") +
+            "。草稿已保留，请复制改动并刷新后合并。",
+        };
+        return;
+      }
+    }
     feedback.value = {
       kind: "error",
       text:

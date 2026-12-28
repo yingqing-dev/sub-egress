@@ -1,3 +1,4 @@
+import { regions, regionCodes, selectorName } from "@egress/contracts";
 export const PREMIUM_GROUP = "精选高级";
 export const MANUAL_GROUP = "[手动] 专用节点";
 export const DYNAMIC_PREMIUM_GROUP = "[动态·精选高级] ⭐ 精选高级主备";
@@ -29,22 +30,6 @@ export type DynamicGroup = ProxyGroup & {
   premium: boolean;
 };
 
-type Region = {
-  code: string;
-  flag: string;
-  short: string;
-  label: string;
-};
-const regions: Region[] = [
-  { code: "HK", flag: "🇭🇰", short: "港区", label: "香港最佳低延迟" },
-  { code: "JP", flag: "🇯🇵", short: "日区", label: "日本最佳低延迟" },
-  { code: "SG", flag: "🇸🇬", short: "狮城", label: "新加坡最佳低延迟" },
-  { code: "TW", flag: "🇨🇳", short: "台区", label: "台湾最佳低延迟" },
-  { code: "US", flag: "🇺🇸", short: "美区", label: "美国最佳低延迟" },
-  { code: "KR", flag: "🇰🇷", short: "韩区", label: "韩国最佳低延迟" },
-  { code: "GB", flag: "🇬🇧", short: "英区", label: "英国最佳低延迟" },
-  { code: "DE", flag: "🇩🇪", short: "德区", label: "德国最佳低延迟" },
-];
 export function uniqueStrings(items: string[]) {
   return [...new Set(items.filter(Boolean))];
 }
@@ -146,11 +131,7 @@ export function extractRegionSelectors(
   dynamic: DynamicGroup[],
   configured: string,
 ): ProxyGroup[] {
-  const values = configured
-    .toUpperCase()
-    .split(/[,\s，]+/)
-    .map((value) => value.trim())
-    .filter(Boolean);
+  const values = regionCodes(configured);
   if (!values.length) return [];
   const all = values.includes("*") || values.includes("ALL");
   const selectors: ProxyGroup[] = [];
@@ -161,10 +142,7 @@ export function extractRegionSelectors(
     );
     if (!dynamicGroup?.proxies.length) continue;
     selectors.push({
-      name: `[地区·${region.short}] ${region.flag} ${region.label.replace(
-        /最佳低延迟$/,
-        "",
-      )}节点`,
+      name: selectorName(region),
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
     });
