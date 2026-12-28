@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { dirname, resolve, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import rootPackage from "../package.json" with { type: "json" };
 
@@ -94,7 +94,7 @@ try {
     premium: false,
   };
   assert.equal((await request("/api/sources", source, cookie)).status, 200);
-  const cli = resolve("dist/sub-egress-cli");
+  const cli = resolve(dirname(executable), "sub-egress-cli");
   if (process.argv.includes("--with-cli")) {
     const key = (await (
       await request(

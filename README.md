@@ -32,7 +32,7 @@ sub-egress subscription inspect --target clash
 
 `regions enable` 和 `regions disable` 修改平台设置。退出码 10 表示生成预览，核对影响后执行返回的 `nextCommand`。默认输出 JSON。详见 [命令与升级指南](docs/cli-skill/usage.md)。
 
-## 2.4.0 快速开始
+## 2.4.1 快速开始
 
 系统 Tailscale 与 TUN 同时开启时，若内网代理节点连接超时，可在设备页填写实际网卡名，例如 `?target=flclash&ts_interface=utun0`。仅 Clash 系配置中 `100.64.0.0/10` 范围内的节点会指定该网卡。在 macOS 浏览器中选择 FlClash 时，设备页预填 `utun0`，其他环境默认留空。预填值不代表实际检测结果，可修改或清空。未传 `ts_interface` 的订阅保持原配置。
 
@@ -77,7 +77,7 @@ Kubernetes 部署示例见 [k8s/deployment.yaml](k8s/deployment.yaml)。将镜�
 
 在 Mac arm64 使用 Bun 1.5.0 执行 `bun install --frozen-lockfile`、`bun run build:aot`，得到 `dist/sub-egress`，再用 `bun run check:sqlite` 验证首装和重启。程序内嵌 Vue 和 SQLite，无需另装 Bun 或复制源码。使用 PG 时通过进程环境传入配置。
 
-GitHub 的 `Standalone binaries` 工作流可手动构建，发布 Release 后附加多平台产物、安装脚本、清单和 SHA-256 校验文件。AOT 属于实验能力，Docker 始终直接运行源码，不依赖该工作流。
+GitHub 的 `Standalone binaries` 工作流在 Ubuntu 上使用 `bun build --compile --target` 交叉编译各平台发行包。发布 Release 时仅补齐缺失附件，保留已上传的原生包。原生 AOT 由自有宿主机在对应标签上构建和验收，同步更新对应二进制、清单和校验文件。Docker 直接运行源码。
 
 ## 代码导航
 

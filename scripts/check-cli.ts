@@ -14,7 +14,7 @@ import { replaceBinary } from "../apps/cli/src/update";
 const home = mkdtempSync(join(tmpdir(), "sub-egress-check-"));
 const skillDir = join(home, ".agents/skills/sub-egress");
 const target = join(home, "bin", "sub-egress");
-const dist = resolve("dist/release");
+const dist = resolve(process.argv[2] ?? "dist/release");
 const data = join(home, "data");
 const installer = resolve("scripts/install.sh");
 function run(command: string[], ok = true) {

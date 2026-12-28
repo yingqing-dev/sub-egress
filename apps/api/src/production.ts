@@ -43,7 +43,11 @@ app.route(
 );
 app.all("/api/*", (context) => context.notFound());
 app.all("/c/*", (context) => context.notFound());
-const frontend = resolve(import.meta.dir, "../../web/dist");
+// Cross-compiled bundles mount --asset at the bundle root. Native AOT preserves module paths.
+const frontend = resolve(
+  import.meta.dir,
+  import.meta.dir === "/$bunfs/root" ? "dist" : "../../web/dist",
+);
 app.use("/assets/*", serveStatic({ root: frontend }));
 app.get("*", serveStatic({ root: frontend, path: "index.html" }));
 const server = Bun.serve({

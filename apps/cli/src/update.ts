@@ -10,6 +10,7 @@ import {
   realpathSync,
   existsSync,
   unlinkSync,
+  rmdirSync,
 } from "node:fs";
 import { Failure, usage, version, type Edition } from "./commands";
 import { save, regular, privateDirectory, base, read } from "./files";
@@ -162,7 +163,9 @@ export async function update(
   const path = realpathSync(process.execPath);
   if (
     /^(bun|bunx|node)(\.exe)?$/.test(basename(path)) ||
-    !import.meta.path.includes("$bunfs")
+    !(platform === "win32"
+      ? Bun.main.startsWith("B:/~BUN/root/")
+      : import.meta.path.includes("$bunfs"))
   )
     throw new Failure(6, "BINARY_ONLY", "请使用独立可执行文件更新");
 
@@ -196,28 +199,48 @@ export async function update(
       );
     const dir = join(base, "updates", crypto.randomUUID());
     privateDirectory(dir);
-    save(join(dir, asset), bytes);
-    save(join(dir, asset + ".json"), JSON.stringify(release));
-    const script = join(dir, "install.ps1");
-    save(script, windowsInstall);
-    const child = Bun.spawn(
-      [
-        "powershell.exe",
-        "-NoProfile",
-        "-File",
-        script,
-        "-Directory",
-        dirname(path),
-        "-From",
-        dir,
-        "-WaitFor",
-        String(process.pid),
-        ...(status.installed ? [] : ["-SkipSkill"]),
-      ],
-      { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true },
-    );
-    child.unref();
-    return { ...info, pending: true, verify: "sub-egress version" };
+    const staged = [
+      join(dir, asset),
+      join(dir, asset + ".json"),
+      join(dir, "install.ps1"),
+    ] as const;
+    try {
+      save(staged[0], bytes);
+      save(staged[1], JSON.stringify(release));
+      const script = staged[2];
+      save(script, windowsInstall);
+      // Keep the helper alive until Windows has verified and installed the replacement.
+      const child = Bun.spawnSync(
+        [
+          "powershell.exe",
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          script,
+          "-Directory",
+          dirname(path),
+          "-From",
+          dir,
+          ...(status.installed ? [] : ["-SkipSkill"]),
+        ],
+        { stdin: "ignore", windowsHide: true },
+      );
+      if (child.exitCode !== 0 || !validBinary(path, release))
+        throw new Failure(
+          5,
+          "UPDATE_FAILED",
+          "替换失败，请检查文件占用与安装目录权限",
+        );
+      return {
+        version: release.version,
+        edition,
+        backup: path + ".previous",
+        skillSynced: status.installed,
+      };
+    } finally {
+      for (const file of staged) if (regular(file)) unlinkSync(file);
+      rmdirSync(dir);
+    }
   }
   return replaceBinary(
     path,

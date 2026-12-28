@@ -83,11 +83,15 @@ sub-egress update --edition cli --from dist/release
 sub-egress skill status
 ```
 
-普通更新保留发行类型。互换前核对命令实际路径。切换到 cli 后，本路径提供管理客户端，本机服务再次启动需要 full。运行中的服务先安排停服。Windows 通过独立安装进程等待原命令退出，收到 pending 后运行 version 核对。更新已受管的 Skill 后重载 Agent。
+普通更新保留发行类型。互换前核对命令实际路径。切换到 cli 后，本路径提供管理客户端，本机服务再次启动需要 full。运行中的服务先安排停服。Windows 通过独立 PowerShell 安装进程替换文件，CLI 核对版本后返回。Windows 2.4.1 首次升级请使用新版 install.ps1，之后可以使用 update。更新已受管的 Skill 后重载 Agent。
 
 程序备份在同目录的 sub-egress.previous 或 sub-egress.exe.previous。用 `bash install.sh --rollback` 或 `.\install.ps1 -Rollback` 恢复，指定过安装目录时使用相同目录。回退后运行 version 和 skill status，按需运行 skill install。数据库版本兼容性按对应版本发行说明核对。
 
 Skill 默认安装到 `~/.agents/skills/sub-egress`。已有本地修改时，使用 `sub-egress skill install --dir ./sub-egress-review` 导出新版比较。主文件和 references 均随可执行文件分发。
+
+## 构建分工
+
+GitHub Actions 使用 Ubuntu。先执行 `bun run build`，再执行 `bun scripts/build-cli.ts --cross=linux-x64`、`--cross=darwin-arm64` 或 `--cross=windows-x64`，交叉编译文件写入 dist/cross/release。自有机器从相同版本标签执行 `bun run build:packages` 生成原生包，检查通过后同步替换对应附件与校验清单。
 
 ## 开发验证
 

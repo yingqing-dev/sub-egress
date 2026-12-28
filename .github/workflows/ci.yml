@@ -30,12 +30,10 @@ jobs:
         with:
           bun-version: '1.5.0'
       - run: bun install --frozen-lockfile
-      - run: bun run build:packages
-      - run: bun run check:sqlite --with-cli
-      - run: bun scripts/check-cli.ts
+      - run: bun run build
+      - run: bun scripts/build-cli.ts --cross=linux-x64
+      - run: bun scripts/check-sqlite.ts dist/cross/linux-x64/sub-egress --with-cli
+      - run: bun scripts/check-cli.ts dist/cross/release
       - run: bun run test
-        env:
-          SUB_EGRESS_DEV_PASSWORD: ci-ephemeral-only
-      - run: bun test --aot ./apps ./packages
         env:
           SUB_EGRESS_DEV_PASSWORD: ci-ephemeral-only

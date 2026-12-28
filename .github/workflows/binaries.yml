@@ -1,0 +1,58 @@
+name: Standalone binaries
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun scripts/build-cli.ts --cross=linux-x64
+      - run: bun scripts/check-sqlite.ts dist/cross/linux-x64/sub-egress --with-cli
+      - run: bun scripts/check-cli.ts dist/cross/release
+      - run: bun scripts/build-cli.ts --cross=darwin-arm64
+      - run: bun scripts/build-cli.ts --cross=windows-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sub-egress-cross
+          path: dist/cross/release/
+          if-no-files-found: error
+  attach:
+    if: github.event_name == 'release'
+    needs: cross
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sub-egress-cross
+          path: dist/cross/release
+      - name: Attach missing files and preserve native replacements
+        shell: bash
+        run: |
+          test "$TAG" = "v$(node -p 'require("./package.json").version')"
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/attached"
+          files=()
+          for file in dist/cross/release/* scripts/install.sh scripts/install.ps1; do
+            if ! grep -Fxq "$(basename "$file")" "$RUNNER_TEMP/attached"; then
+              files+=("$file")
+            fi
+          done
+          if (( ${#files[@]} )); then
+            gh release upload "$TAG" "${files[@]}"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

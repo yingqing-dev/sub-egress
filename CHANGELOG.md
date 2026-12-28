@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-29
+
+- GitHub 统一在 Ubuntu 上交叉编译发行包，原生 AOT 由自有机器构建。修复交叉编译完整版的内嵌工作台资源路径。
+- 修复 Windows 纯 CLI 自更新的独立程序识别与安装进程生命周期问题。更新后核对实际版本、保留上一版备份并清理本次暂存文件。Windows 2.4.0 用户首次升级请使用新版 install.ps1。
+
 ## [2.4.0] - 2026-12-29
 
 - 新增同名纯 CLI 和完整发行包，内嵌 Agent Skill、离线帮助、安装校验、更新与回退。工作台接口文档提供安装提示词和可用下载。
