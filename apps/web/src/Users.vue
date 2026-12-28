@@ -385,11 +385,9 @@ async function setEnabled(member: Member, enabled: boolean) {
                 </span>
               </td>
               <td>
-                <span class="badge" :class="member.active ? 'green' : 'red'">
-                  <CheckCircle2 v-if="member.active" /><Ban v-else />{{
-                    member.active ? "已启用" : "已禁用"
-                  }}
-                </span>
+                <span class="status" :class="member.active ? 'ok' : 'bad'">{{
+                  member.active ? "已启用" : "已禁用"
+                }}</span>
               </td>
               <td>
                 <div class="tokenCell">
@@ -737,28 +735,16 @@ async function setEnabled(member: Member, enabled: boolean) {
   font-weight: 700;
 }
 .avatar.tone-1 {
-  background: #e8f1ff;
-  color: #2e65c7;
+  background: var(--tint);
+  color: var(--accent);
 }
 .avatar.tone-2 {
-  background: #eee7ff;
-  color: #6533ae;
+  background: var(--ink);
+  color: var(--paper);
 }
 .avatar.tone-3 {
-  background: #e2f6ed;
-  color: #087153;
-}
-:global(.dark) .avatar.tone-1 {
-  background: #233957;
-  color: #a9ccff;
-}
-:global(.dark) .avatar.tone-2 {
-  background: #3b2859;
-  color: #d5b5ff;
-}
-:global(.dark) .avatar.tone-3 {
-  background: #153c32;
-  color: #8de1c0;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .memberIdentity > div {
   display: grid;

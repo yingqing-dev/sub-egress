@@ -76,12 +76,12 @@ function update(next: unknown) {
   gap: 9px;
   min-width: 0;
   max-width: 100%;
-  height: 40px;
+  height: 38px;
   padding: 0 12px;
   background: var(--paper);
   border: 1px solid var(--edge);
-  border-radius: 10px;
-  box-shadow: 0 1px 3px #132f6010;
+  border-radius: var(--radius-sm, 7px);
+  box-shadow: none;
   color: var(--ink);
   font-size: 13px;
   text-align: left;
@@ -121,10 +121,10 @@ function update(next: unknown) {
   max-width: min(390px, 90vw);
   background: var(--paper);
   border: 1px solid var(--edge);
-  border-radius: 13px;
+  border-radius: var(--radius-md, 9px);
   box-shadow:
-    0 12px 36px #0b204521,
-    0 2px 6px #0b20450a;
+    0 12px 32px rgba(20, 19, 16, 0.14),
+    0 2px 6px rgba(20, 19, 16, 0.06);
   overflow: hidden;
 }
 :global(.selectPopup > .selectViewport) {
@@ -135,9 +135,9 @@ function update(next: unknown) {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 36px;
-  padding: 8px 11px;
-  border-radius: 8px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs, 5px);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;

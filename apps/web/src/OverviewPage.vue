@@ -116,13 +116,13 @@ const remainingNodes = computed(() =>
 );
 
 const protoPalette: Record<string, { label: string; color: string }> = {
-  anytls: { label: "AnyTLS", color: "#0071e3" },
-  vless: { label: "VLESS", color: "#3b82f6" },
-  ss: { label: "SS", color: "#168a4d" },
-  trojan: { label: "Trojan", color: "#5856d6" },
-  vmess: { label: "VMess", color: "#8e8e93" },
-  hysteria2: { label: "HY2", color: "#c07210" },
-  tuic: { label: "TUIC", color: "#d9534f" },
+  anytls: { label: "AnyTLS", color: "#c94416" },
+  vless: { label: "VLESS", color: "#e58a3a" },
+  ss: { label: "SS", color: "#1d7a4b" },
+  trojan: { label: "Trojan", color: "var(--ink)" },
+  vmess: { label: "VMess", color: "#9c998e" },
+  hysteria2: { label: "HY2", color: "#b88400" },
+  tuic: { label: "TUIC", color: "#2f6f8f" },
 };
 const protoStats = computed(() => {
   const counts = new Map<string, number>();
@@ -238,7 +238,7 @@ const sortedSources = computed(() =>
               v-if="relayActive"
               r="4"
               class="flowDot"
-              fill="#0071e3"
+              fill="var(--accent)"
             >
               <animateMotion dur="3.6s" repeatCount="indefinite">
                 <mpath href="#routeMain" />
@@ -414,7 +414,7 @@ const sortedSources = computed(() =>
 /* 唯一主角 Hero Panel */
 .heroPanel {
   padding: 26px 28px 0;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   background: var(--paper);
   box-shadow: var(--shadow-card);
   border: none;
@@ -485,7 +485,7 @@ const sortedSources = computed(() =>
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -504,11 +504,11 @@ const sortedSources = computed(() =>
   color: var(--muted);
 }
 .primaryAction {
-  background: var(--accent);
-  color: #fff;
+  background: var(--ink);
+  color: var(--paper);
 }
 .primaryAction:hover {
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--ink) 86%, var(--accent));
   transform: translateY(-0.5px);
 }
 .primaryAction svg {
@@ -519,7 +519,7 @@ const sortedSources = computed(() =>
 /* SVG 工程点阵拓扑画布 */
 .topoCanvas {
   padding: 18px 20px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background-color: var(--surface-subtle);
   background-image: radial-gradient(rgba(29, 29, 31, 0.08) 1px, transparent 1px);
   background-size: 18px 18px;
@@ -550,7 +550,7 @@ const sortedSources = computed(() =>
 }
 .topoBadge {
   padding: 2px 9px;
-  border-radius: 99px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
@@ -608,17 +608,17 @@ const sortedSources = computed(() =>
   flex-direction: column;
   gap: 3px;
   padding: 13px 15px;
-  border-radius: 13px;
+  border-radius: var(--radius-md);
   background: var(--paper);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 0 0 1px var(--edge-soft);
   color: var(--ink);
   min-width: 0;
 }
 .nodeBox.lit {
-  box-shadow: 0 2px 12px rgba(0, 113, 227, 0.14), 0 0 0 1px rgba(0, 113, 227, 0.22);
+  box-shadow: 0 0 0 1px var(--accent), 0 4px 14px var(--tint);
 }
 .nodeBox.end {
-  box-shadow: 0 2px 12px rgba(22, 138, 77, 0.12), 0 0 0 1px rgba(22, 138, 77, 0.22);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .nodeStep {
   font-size: 10.5px;
@@ -733,7 +733,7 @@ const sortedSources = computed(() =>
 }
 .panelCard {
   padding: 20px 24px;
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   margin-top: 0;
   border: none;
   background: var(--paper);
@@ -747,6 +747,8 @@ const sortedSources = computed(() =>
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge-soft);
 }
 .panelTitle {
   display: flex;
@@ -768,7 +770,7 @@ const sortedSources = computed(() =>
   font-size: 12.5px;
   font-weight: 560;
   color: var(--accent);
-  border-radius: 99px;
+  border-radius: var(--radius-xs);
   white-space: nowrap;
 }
 .panelLink:hover {
@@ -805,7 +807,7 @@ const sortedSources = computed(() =>
 }
 .regionTrack {
   height: 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   overflow: hidden;
 }
@@ -839,7 +841,7 @@ const sortedSources = computed(() =>
 .protoBar {
   display: flex;
   height: 7px;
-  border-radius: 99px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   gap: 2px;
   background: var(--surface-subtle);
@@ -891,7 +893,7 @@ const sortedSources = computed(() =>
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c7c7cc;
+  background: var(--edge);
   flex: none;
 }
 .sourceDot.on {
@@ -918,16 +920,15 @@ const sortedSources = computed(() =>
   gap: 5px;
 }
 .tag {
-  padding: 1.5px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 560;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  font: 560 10.5px/1.5 var(--font-mono);
   color: var(--muted);
-  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .tag.premium {
   color: var(--warn);
-  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent);
 }
 .sourceRight {
   display: flex;
@@ -941,17 +942,14 @@ const sortedSources = computed(() =>
   white-space: nowrap;
 }
 .sourceState {
-  padding: 3px 9px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 600;
+  min-width: 52px;
+  text-align: right;
+  font: 600 11.5px/1.4 var(--font-mono);
   color: var(--muted);
-  background: var(--surface-subtle);
   white-space: nowrap;
 }
 .sourceState.on {
   color: var(--ok);
-  background: var(--ok-bg);
 }
 .emptyInline {
   font-size: 13px;

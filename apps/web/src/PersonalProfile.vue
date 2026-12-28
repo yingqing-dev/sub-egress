@@ -155,6 +155,6 @@ small {
   font-weight: 400;
 }
 [role="alert"] {
-  color: light-dark(#b42318, #ffaaa3);
+  color: var(--bad);
 }
 </style>

@@ -791,17 +791,17 @@ function remove() {
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--edge);
-  border-radius: 15px;
+  border-radius: var(--radius-md);
   background: var(--paper);
-  box-shadow: 0 2px 5px #14294906;
+  box-shadow: none;
   transition:
     border-color 0.16s,
     box-shadow 0.16s,
     transform 0.16s;
 }
 .sourceCard:hover {
-  border-color: #cbd7e8;
-  box-shadow: 0 8px 22px #163b7510;
+  border-color: var(--accent);
+  box-shadow: none;
 }
 .sourceCard.disabled {
   opacity: 0.68;
@@ -817,10 +817,11 @@ function remove() {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--tint);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--accent);
 }
 .sourceAvatar svg {
@@ -877,12 +878,27 @@ function remove() {
   justify-content: space-between;
   gap: 9px;
   flex-wrap: wrap;
-  padding: 10px 11px;
-  border-radius: 10px;
-  background: var(--bg);
+  padding: 0;
 }
 .sourceStatus > small {
-  font-size: 11px;
+  font: 11px var(--font-mono);
+}
+/* 状态：圆点 + 文字，去掉灰底子卡片 / Status as dot + text, no gray sub-card */
+.sourceStatus .badge {
+  padding: 0;
+  gap: 7px;
+  background: transparent;
+  font-size: 12px;
+}
+.sourceStatus .badge svg {
+  display: none;
+}
+.sourceStatus .badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .quotaBlock {
   display: grid;
@@ -904,21 +920,21 @@ function remove() {
 .quotaTrack {
   height: 6px;
   overflow: hidden;
-  border-radius: 99px;
-  background: var(--rail);
+  border-radius: 2px;
+  background: var(--surface-hover);
 }
 .quotaTrack i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #3d76e8, #6d9df6);
+  background: var(--ink);
   transition: width 0.3s ease;
 }
 .quotaTrack i.high {
-  background: linear-gradient(90deg, #ed9a4d, #e56c52);
+  background: var(--accent);
 }
 .quotaFoot .urgent {
-  color: #b25430;
+  color: var(--accent);
 }
 .quotaFoot .urgent b {
   margin-right: 4px;
@@ -934,7 +950,7 @@ function remove() {
 }
 .sourceActions .remove {
   margin-left: auto;
-  color: #a55a4e;
+  color: var(--bad);
 }
 .sourceActions.subscriberOnly {
   padding-top: 9px;
@@ -1002,7 +1018,7 @@ function remove() {
 }
 .tierTag {
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   background: var(--bg);
   padding: 7px 12px;
   color: var(--muted);
@@ -1120,6 +1136,68 @@ function remove() {
   }
   .sourceActions {
     flex-wrap: wrap;
+  }
+}
+/* 列表视图：每个订阅源一行，列对齐；窄屏回落为堆叠
+   List view: one row per source with aligned columns; stacks on narrow screens */
+.sourceGrid {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+}
+.sourceCard {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.5fr) minmax(150px, 1fr) minmax(150px, 1fr) auto;
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 0;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--edge-soft);
+  border-radius: 0;
+}
+.sourceCard:last-child {
+  border-bottom: 0;
+}
+.sourceCard:hover {
+  background: var(--surface-subtle);
+}
+.sourceCard > .sourceTop {
+  grid-column: 1;
+}
+.sourceCard > .sourceStatus {
+  grid-column: 2;
+  display: grid;
+  gap: 3px;
+}
+.sourceCard > .quotaBlock {
+  grid-column: 3;
+}
+.sourceCard > .sourceActions {
+  position: static;
+  grid-column: 4;
+  grid-row: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-content: flex-end;
+}
+.sourceCard > .sourceActions.subscriberOnly {
+  grid-column: 3 / 5;
+  justify-content: flex-end;
+}
+@media (max-width: 1100px) {
+  .sourceCard {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+  .sourceCard > * {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+  .sourceCard > .sourceActions {
+    justify-content: flex-start;
   }
 }
 </style>

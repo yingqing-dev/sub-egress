@@ -422,7 +422,7 @@ function ping(node?: Workspace["nodes"][number]) {
     box-shadow 0.15s;
 }
 .groupCard:hover {
-  border-color: #bfcfe9;
+  border-color: var(--accent);
   background: var(--paper);
 }
 .groupCard.active {
@@ -470,8 +470,8 @@ function ping(node?: Workspace["nodes"][number]) {
   gap: 2px;
   padding: 2px 5px;
   border-radius: 5px;
-  color: #087153;
-  background: #e1f6ec;
+  color: var(--ok);
+  background: var(--ok-bg);
   font-weight: 650;
 }
 .groupFoot b svg {
@@ -598,30 +598,31 @@ function ping(node?: Workspace["nodes"][number]) {
   display: inline-flex;
   align-items: center;
   justify-self: start;
+  gap: 7px;
   min-width: 74px;
-  padding: 4px 9px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 600;
+  padding: 4px 0;
+  font: 600 12px/1.4 var(--font-mono);
   white-space: nowrap;
-  background: var(--bg);
   color: var(--muted);
 }
+.latency::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .latency.ok {
-  color: #087153;
-  background: #e1f6ec;
+  color: var(--ok);
 }
 .latency.slow {
-  color: #9a5b0b;
-  background: #fff0d4;
+  color: var(--warn);
 }
 .latency.bad {
-  color: #b14a2d;
-  background: #ffeadf;
+  color: var(--bad);
 }
 .latency.idle {
   color: var(--muted);
-  background: var(--bg);
 }
 .pager {
   display: flex;

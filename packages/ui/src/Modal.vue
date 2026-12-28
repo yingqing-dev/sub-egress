@@ -58,12 +58,12 @@ const open = defineModel<boolean>({ required: true });
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--edge);
-  border-radius: 20px;
+  border-radius: var(--radius-lg, 12px);
   background: var(--paper);
   color: var(--ink);
   box-shadow:
-    0 28px 80px #0b20453d,
-    0 4px 16px #0b20451c;
+    0 24px 64px rgba(20, 19, 16, 0.22),
+    0 2px 8px rgba(20, 19, 16, 0.08);
   transform: translate(-50%, -50%);
 }
 .dialog--sm {
@@ -81,7 +81,7 @@ const open = defineModel<boolean>({ required: true });
   justify-content: space-between;
   gap: 18px;
   margin: 0;
-  padding: 21px 22px 17px;
+  padding: 18px 22px 15px;
   border-bottom: 1px solid var(--edge);
 }
 .dialogHeader > div {
@@ -90,9 +90,9 @@ const open = defineModel<boolean>({ required: true });
 .dialogTitle {
   margin: 0;
   color: var(--ink);
-  font-size: 17px;
-  font-weight: 680;
-  letter-spacing: -0.25px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .dialogDescription {
   margin: 5px 0 0;
@@ -104,10 +104,10 @@ const open = defineModel<boolean>({ required: true });
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-sm, 7px);
   color: var(--muted);
 }
 .dialogClose svg {
@@ -129,14 +129,14 @@ const open = defineModel<boolean>({ required: true });
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 9px;
-  padding: 14px 22px;
+  padding: 12px 22px;
   border-top: 1px solid var(--edge);
-  background: var(--bg);
+  background: var(--surface-subtle);
 }
 .overlay {
   z-index: 90;
-  background: #0a142d80;
-  backdrop-filter: blur(5px);
+  background: rgba(20, 19, 16, 0.44);
+  backdrop-filter: blur(3px);
 }
 @media (max-width: 640px) {
   .dialog,
@@ -145,7 +145,7 @@ const open = defineModel<boolean>({ required: true });
   .dialog--xl {
     width: calc(100vw - 16px);
     max-height: 93dvh;
-    border-radius: 17px;
+    border-radius: var(--radius-lg, 12px);
   }
   .dialogHeader {
     padding: 17px 17px 14px;

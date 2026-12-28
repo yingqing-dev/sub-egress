@@ -308,10 +308,8 @@ async function submit() {
   align-items: center;
   gap: 12px;
   margin-top: 18px;
-  padding: 13px 14px;
-  border: 1px solid var(--edge);
-  border-radius: 13px;
-  background: var(--bg);
+  padding: 14px 0 0;
+  border-top: 1px solid var(--edge-soft);
 }
 .registrationRow > div {
   flex: 1;
@@ -331,36 +329,41 @@ async function submit() {
 .scheduleGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 19px;
+  gap: 0;
+  margin-top: 14px;
+  border-top: 1px solid var(--edge-soft);
 }
 .scheduleCard {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--edge);
-  border-radius: 13px;
-  background: var(--bg);
+  padding: 16px 18px 4px 0;
+}
+.scheduleCard + .scheduleCard {
+  padding-left: 18px;
+  padding-right: 0;
+  border-left: 1px solid var(--edge-soft);
 }
 .scheduleIcon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 35px;
-  height: 35px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--accent);
-  background: var(--tint);
+  background: transparent;
 }
 .scheduleIcon.orange {
-  color: #b26122;
-  background: #fff0de;
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
+  background: transparent;
 }
 :global(.dark) .scheduleIcon.orange {
-  color: #ffbc76;
-  background: #493018;
+  color: var(--warn);
+  background: transparent;
 }
 .scheduleIcon svg {
   width: 17px;
@@ -392,11 +395,11 @@ async function submit() {
   height: 34px;
   padding: 6px 9px;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   outline: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 600 12px system-ui;
+  font: 600 12.5px var(--font-mono);
 }
 .numberInput input:focus {
   border-color: var(--accent);
@@ -407,7 +410,7 @@ async function submit() {
 }
 .nativeField textarea {
   min-height: 155px;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
 }
@@ -442,6 +445,12 @@ async function submit() {
 @media (max-width: 700px) {
   .scheduleGrid {
     grid-template-columns: 1fr;
+  }
+  .scheduleCard + .scheduleCard {
+    margin-top: 12px;
+    padding: 14px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--edge-soft);
   }
   .registrationRow {
     flex-wrap: wrap;

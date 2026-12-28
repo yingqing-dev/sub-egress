@@ -297,7 +297,7 @@ function remove() {
     background 0.15s;
 }
 .policyCard:hover {
-  border-color: #bfcfe9;
+  border-color: var(--accent);
   background: var(--paper);
 }
 .policyCard.disabled {

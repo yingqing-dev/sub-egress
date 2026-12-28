@@ -894,7 +894,7 @@ async function copySecret() {
 .securityTabs a.active {
   background: var(--paper);
   color: var(--accent);
-  box-shadow: 0 1px 4px #17396b22;
+  box-shadow: 0 0 0 1px var(--edge);
 }
 .securityTabs svg {
   width: 15px;
@@ -912,10 +912,11 @@ async function copySecret() {
   display: grid;
   flex: none;
   place-items: center;
-  width: 45px;
-  height: 45px;
-  border-radius: 13px;
-  background: var(--tint);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  background: transparent;
   color: var(--accent);
 }
 .featureIcon.small {
@@ -948,9 +949,9 @@ async function copySecret() {
   display: grid;
   margin-top: 18px;
   overflow: hidden;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  background: var(--bg);
+  border-top: 1px solid var(--edge-soft);
+  border-bottom: 1px solid var(--edge-soft);
+  background: transparent;
 }
 .patActions {
   display: flex;
@@ -1015,11 +1016,11 @@ async function copySecret() {
 }
 .verifyOptions {
   display: flex;
-  padding: 4px;
+  padding: 3px;
   width: fit-content;
-  border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--edge-soft);
 }
 .verifyOptions button {
   font-size: 13px;
@@ -1029,7 +1030,7 @@ async function copySecret() {
 .verifyOptions button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--paper);
-  box-shadow: 0 1px 4px #17396b22;
+  box-shadow: 0 0 0 1px var(--edge);
 }
 .clearPassword {
   display: flex;

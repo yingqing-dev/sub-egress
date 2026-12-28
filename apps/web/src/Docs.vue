@@ -241,10 +241,11 @@ const parameters = [
 .endpointIcon {
   display: grid;
   place-items: center;
-  width: 33px;
-  height: 33px;
-  border-radius: 9px;
-  background: var(--tint);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--accent);
 }
 .endpointIcon svg {
@@ -252,21 +253,18 @@ const parameters = [
   height: 16px;
 }
 .method {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: #e1f6ec;
-  color: #087153;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+  background: var(--ok-bg);
+  color: var(--ok);
+  font: 700 10px/1.5 var(--font-mono);
+  letter-spacing: 0.08em;
 }
 .endpointCard code {
   margin-top: 3px;
   color: var(--accent);
-  font:
-    600 12px "SFMono-Regular",
-    Consolas,
-    monospace;
+  font: 600 12px/1.4 var(--font-mono);
   overflow-wrap: anywhere;
 }
 .endpointCard > strong {
@@ -282,7 +280,7 @@ const parameters = [
   margin-top: 17px;
   overflow: auto;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .paramTable {
   width: 100%;
@@ -291,15 +289,17 @@ const parameters = [
   text-align: left;
 }
 .paramTable th {
-  padding: 11px 13px;
-  background: var(--bg);
+  padding: 10px 14px;
+  background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font: 600 10.5px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   text-align: left;
 }
 .paramTable td {
-  padding: 11px 13px;
-  border-top: 1px solid var(--edge);
+  padding: 10px 14px;
+  border-top: 1px solid var(--edge-soft);
   color: var(--muted);
   font-size: 12px;
 }
@@ -308,10 +308,7 @@ const parameters = [
 }
 .paramTable code {
   color: var(--accent);
-  font:
-    600 11px "SFMono-Regular",
-    Consolas,
-    monospace;
+  font: 600 11.5px/1.4 var(--font-mono);
 }
 .docsNotes {
   display: grid;
@@ -376,8 +373,8 @@ const parameters = [
   height: 17px;
 }
 :global(.dark) .method {
-  background: #153c32;
-  color: #8de1c0;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 @media (max-width: 900px) {
   .endpointGrid {

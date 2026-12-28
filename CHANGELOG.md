@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.2] - 2026-12-28
+
+- 工作台视觉改版为「精密控制台（石墨纸面 + 信号橙）」风格（同步适配深色模式）：
+  - 更新 `style.css` / `manage.css` 全站设计令牌、暖石墨浅/深色盘、`--font-mono` 等宽数字与 28px 图纸细网格背景；侧栏改为实色配左侧 3px 橙色选中条、墨黑底橙色 Logo 与键帽 `⌘K`；页头新增铭牌眉标与分割线，面板头统一底部发丝分割线。
+  - 统一按钮、表单、方角开关、等宽表头与左对齐紧凑表格；统计卡合并为横向读数带（`.summaryGrid`）；新增全局 `.status` 圆点状态语言并在用户管理、概览、节点延迟、订阅源等处落地。
+  - `Sources.vue` 改为对齐的四列列表视图（窄屏回落堆叠）；`Diagnosis.vue`、`PlatformSettings.vue`、`Security.vue` 去除嵌套灰底子卡片；`Docs.vue`、`Modal.vue`、`FieldSelect.vue`、`OverviewPage.vue`、`Login.vue` 与各子页清理硬编码蓝/紫/旧胶囊圆角（`99px`/`999px` 清零）。
+  - 修复移动端（`<= 820px`）全局 `footer` 绝对定位规则误伤页面内部 `<footer>` 的问题（收窄为 `aside > footer`），并补齐移动端主区防溢出约束。
+- 新增 `docs/design/visual-redesign-handoff.md` 记录本次视觉改版规范与过程。
+
 ## [2.3.1] - 2026-12-27
 
 - 将 `[中转] 🚀 亚洲近邻TCP跳板` 的 `url-test` 探测周期从 `interval: 600, tolerance: 150` 收紧为 `interval: 180, tolerance: 100`，加快踢出晚间抖动/超时跳板并保留 100ms 内的 HTTP/2 长连接复用稳定性。

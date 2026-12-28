@@ -23,7 +23,7 @@ import {
   watchEffect,
   type Component,
 } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   PopoverRoot,
   PopoverTrigger,
@@ -45,6 +45,7 @@ import {
 
 const ui = useUI();
 const router = useRouter();
+const route = useRoute();
 const palette = ref(false),
   keyword = ref(""),
   activeIndex = ref(0),
@@ -178,6 +179,18 @@ watchEffect(() => {
     "dark",
     theme.value === "system" ? systemDark.value : theme.value === "dark",
   );
+});
+// 页头眉标：当前页所在导航分组 / Eyebrow: nav section of the current page
+const pageSection = computed(() => {
+  const path = route.path.startsWith("/security/")
+    ? "/security/profile"
+    : route.path;
+  let current = "";
+  for (const [url, , , section] of pages) {
+    if (section) current = section;
+    if (url === path) return current;
+  }
+  return path === "/docs" ? "帮助" : "";
 });
 const destinations = computed(() => {
   const visible: Destination[] = [];
@@ -413,7 +426,10 @@ function paletteKeys(event: KeyboardEvent) {
     </aside>
     <main>
       <header>
-        <h1>{{ $route.name }}</h1>
+        <div class="pageTitle">
+          <span v-if="pageSection" class="eyebrow">{{ pageSection }}</span>
+          <h1>{{ $route.name }}</h1>
+        </div>
         <button class="mobileLogout" @click="logout" aria-label="退出登录">
           <LogOut />
         </button>
@@ -448,20 +464,17 @@ function paletteKeys(event: KeyboardEvent) {
 <style scoped>
 .navCount {
   margin-left: auto;
-  padding: 1px 7px;
-  border-radius: 99px;
+  padding: 0 2px;
   font-size: 11px;
   font-weight: 560;
   font-style: normal;
   font-variant-numeric: tabular-nums;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   color: var(--muted);
-  background: var(--surface-subtle);
   min-width: 0;
 }
 .router-link-active .navCount {
   color: var(--accent);
-  background: var(--tint);
 }
 .navDot {
   margin-left: auto;
@@ -482,13 +495,13 @@ function paletteKeys(event: KeyboardEvent) {
 .navVer {
   margin-left: auto;
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   font-size: 10.5px;
   font-weight: 550;
   font-style: normal;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   color: var(--muted);
-  background: var(--surface-subtle);
+  border: 1px solid var(--edge-soft);
 }
 .themeCards {
   display: grid;
@@ -500,8 +513,8 @@ function paletteKeys(event: KeyboardEvent) {
   border-radius: 14px;
   background: var(--paper);
   box-shadow:
-    0 8px 24px #0b20451c,
-    0 2px 6px #0b20450a;
+    0 8px 24px #1a18122e,
+    0 2px 6px #1a18120a;
 }
 .themeCards p {
   grid-column: 1/-1;
@@ -537,8 +550,8 @@ function paletteKeys(event: KeyboardEvent) {
   position: relative;
   overflow: hidden;
   aspect-ratio: 1.55;
-  border-radius: 7px;
-  background: #f0f3f9;
+  border-radius: var(--radius-sm);
+  background: #ecebe5;
 }
 .themePreview::before,
 .themePreview::after {
@@ -546,20 +559,20 @@ function paletteKeys(event: KeyboardEvent) {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(#4676ec 0 0) 5% 25%/18% 10% no-repeat,
-    linear-gradient(#94a3bb75 0 0) 5% 47%/18% 6% no-repeat,
-    linear-gradient(#94a3bb75 0 0) 5% 64%/18% 6% no-repeat,
-    linear-gradient(#8493ad 0 0) 46% 17%/28% 7% no-repeat,
+    linear-gradient(#c94416 0 0) 5% 25%/18% 10% no-repeat,
+    linear-gradient(#9c998e75 0 0) 5% 47%/18% 6% no-repeat,
+    linear-gradient(#9c998e75 0 0) 5% 64%/18% 6% no-repeat,
+    linear-gradient(#74726a 0 0) 46% 17%/28% 7% no-repeat,
     linear-gradient(var(--panel) 0 0) 85% 60%/60% 52% no-repeat,
     linear-gradient(90deg, var(--panel) 26%, var(--canvas) 26%);
 }
 .themePreview::before {
-  --panel: white;
-  --canvas: #e7edf7;
+  --panel: #fcfbf8;
+  --canvas: #f2f1ec;
 }
 .themePreview::after {
-  --panel: #253248;
-  --canvas: #101a2c;
+  --panel: #1a1917;
+  --canvas: #11110f;
 }
 .themePreview.light::after {
   display: none;

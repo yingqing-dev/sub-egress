@@ -719,7 +719,7 @@ async function toggleFullUrl() {
     box-shadow 0.15s;
 }
 .clientOption:hover {
-  border-color: #b6c9ea;
+  border-color: var(--accent);
   background: var(--paper);
 }
 .clientOption.selected {
@@ -927,7 +927,7 @@ async function toggleFullUrl() {
   border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--paper);
-  box-shadow: 0 4px 14px #17365b0b;
+  box-shadow: var(--shadow-card);
 }
 .profileIcon {
   display: grid;
@@ -936,7 +936,7 @@ async function toggleFullUrl() {
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: #2857ce;
+  background: var(--accent);
   color: white;
 }
 .profileIcon svg {
@@ -1039,7 +1039,7 @@ async function toggleFullUrl() {
   color: var(--accent);
 }
 .linkPreview > p.fullUrlWarning {
-  color: #a55b24;
+  color: var(--warn);
 }
 .previewBody {
   display: grid;

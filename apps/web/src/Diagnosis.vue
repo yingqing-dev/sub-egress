@@ -414,7 +414,7 @@ const issueGroups = computed<IssueGroup[]>(() => {
   gap: 14px;
   margin-top: 14px;
   padding: 15px 17px;
-  border: 1px solid #c7daf9;
+  border: 1px solid var(--accent);
   border-radius: 14px;
   background: linear-gradient(135deg, var(--tint), transparent);
 }
@@ -443,7 +443,7 @@ const issueGroups = computed<IssueGroup[]>(() => {
   font-weight: 600;
 }
 .lookupResultBody .resultNote {
-  color: #9a5b0b;
+  color: var(--warn);
 }
 .lookupResult.pending,
 .lookupResult.empty,
@@ -455,9 +455,9 @@ const issueGroups = computed<IssueGroup[]>(() => {
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   color: var(--accent);
 }
@@ -580,30 +580,34 @@ const issueGroups = computed<IssueGroup[]>(() => {
   font-size: 10px;
 }
 .overviewGroup code.adminRule {
-  border-color: #d6c4f5;
-  color: #6533ae;
+  border-color: var(--edge);
+  color: var(--ink);
 }
 .overviewGroup p {
   margin: 0;
   font-size: 11px;
 }
 .health {
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
 }
 .healthSummary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0;
   margin-top: 20px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+}
+.healthSummary > div + div {
+  border-left: 1px solid var(--edge-soft);
 }
 .healthSummary > div {
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 17px;
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-  background: var(--bg);
+  padding: 15px 17px;
+  background: transparent;
 }
 .healthSummary > div > span {
   display: grid;
@@ -614,8 +618,8 @@ const issueGroups = computed<IssueGroup[]>(() => {
 }
 .healthSummary strong {
   display: block;
-  font-size: 24px;
-  line-height: 1.1;
+  font: 600 24px/1.1 var(--font-mono);
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 .healthSummary small {
@@ -623,12 +627,12 @@ const issueGroups = computed<IssueGroup[]>(() => {
   margin-top: 5px;
 }
 .healthy > span {
-  background: #d9f5e8;
-  color: #12815e;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .unhealthy > span {
-  background: #ffeadf;
-  color: #d46230;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .unknown > span {
   background: var(--tint);
@@ -641,8 +645,8 @@ const issueGroups = computed<IssueGroup[]>(() => {
 }
 .sourceIssue {
   border: 1px solid var(--edge);
-  border-radius: 13px;
-  background: var(--bg);
+  border-radius: var(--radius-md);
+  background: var(--paper);
   overflow: hidden;
 }
 .issueTrigger {
@@ -671,7 +675,7 @@ const issueGroups = computed<IssueGroup[]>(() => {
 }
 .issueTags b {
   font-weight: 650;
-  color: #cf6536;
+  color: var(--bad);
 }
 .issueCount {
   color: var(--muted);
@@ -709,22 +713,26 @@ const issueGroups = computed<IssueGroup[]>(() => {
 }
 .issueNodes em {
   flex: none;
-  color: #c85b2d;
-  background: #ffeadf;
+  color: var(--bad);
+  background: var(--bad-bg);
 }
 .allHealthy {
   display: flex;
   align-items: center;
   gap: 9px;
   margin-top: 18px;
-  padding: 16px;
-  border-radius: 13px;
-  background: #e5f7ee;
-  color: #087153;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 @media (max-width: 720px) {
   .healthSummary {
     grid-template-columns: 1fr;
+  }
+  .healthSummary > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--edge-soft);
   }
   .issueTrigger {
     flex-wrap: wrap;

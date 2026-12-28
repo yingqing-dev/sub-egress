@@ -239,24 +239,24 @@ function commit(target: Target) {
     monospace;
 }
 .directedCard.direct .directedIcon {
-  color: #087153;
-  background: #e1f6ec;
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 .directedCard.main .directedIcon {
   color: var(--accent);
   background: var(--tint);
 }
 .directedCard.premium {
-  border-color: color-mix(in srgb, #c68d36 35%, var(--edge));
-  background: color-mix(in srgb, #fff1d8 45%, var(--bg));
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--edge));
+  background: color-mix(in srgb, var(--warn-bg) 45%, var(--bg));
 }
 .directedCard.premium .directedIcon {
-  color: #9a5b0b;
-  background: #fff0d4;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 .directedCard.reject .directedIcon {
-  color: #b14a2d;
-  background: #ffeadf;
+  color: var(--bad);
+  background: var(--bad-bg);
 }
 .directedError {
   margin-top: 10px;
@@ -305,19 +305,19 @@ function commit(target: Target) {
   font-size: 10px;
 }
 :global(.dark) .directedCard.premium {
-  background: #2b241b;
+  background: var(--warn-bg);
 }
 :global(.dark) .directedCard.premium .directedIcon {
-  color: #ffbe69;
-  background: #493018;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 :global(.dark) .directedCard.direct .directedIcon {
-  color: #8de1c0;
-  background: #153c32;
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 :global(.dark) .directedCard.reject .directedIcon {
-  color: #ffaaa0;
-  background: #3d2021;
+  color: var(--bad);
+  background: var(--bad-bg);
 }
 @media (max-width: 720px) {
   .directedGrid {

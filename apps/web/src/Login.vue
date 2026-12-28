@@ -115,26 +115,26 @@ async function login(mode: string) {
       >
         <defs>
           <radialGradient id="atmosphere">
-            <stop offset="72%" stop-color="#1852ff" stop-opacity="0" />
-            <stop offset="85%" stop-color="#346fff" stop-opacity=".55" />
-            <stop offset="90%" stop-color="#60e6ff" />
-            <stop offset="94%" stop-color="#216bff" stop-opacity=".4" />
-            <stop offset="100%" stop-color="#335eff" stop-opacity="0" />
+            <stop offset="72%" stop-color="#ff5a1f" stop-opacity="0" />
+            <stop offset="85%" stop-color="#ff6a2b" stop-opacity=".55" />
+            <stop offset="90%" stop-color="#ffd2a8" />
+            <stop offset="94%" stop-color="#ff5a1f" stop-opacity=".4" />
+            <stop offset="100%" stop-color="#ff5a1f" stop-opacity="0" />
           </radialGradient>
           <linearGradient id="planet" x2=".18" y2=".55">
-            <stop stop-color="#268aff" />
-            <stop offset=".18" stop-color="#1241a4" />
-            <stop offset=".65" stop-color="#091f54" />
-            <stop offset="1" stop-color="#050d28" />
+            <stop stop-color="#ff7a45" />
+            <stop offset=".18" stop-color="#7a2a0c" />
+            <stop offset=".65" stop-color="#2a1408" />
+            <stop offset="1" stop-color="#0c0b0a" />
           </linearGradient>
           <linearGradient id="arc">
-            <stop stop-color="#5a8eff" stop-opacity=".35" />
-            <stop offset=".55" stop-color="#a6faff" />
-            <stop offset="1" stop-color="#559aff" stop-opacity=".55" />
+            <stop stop-color="#ff8a5c" stop-opacity=".35" />
+            <stop offset=".55" stop-color="#ffe0c4" />
+            <stop offset="1" stop-color="#ff8a5c" stop-opacity=".55" />
           </linearGradient>
           <clipPath id="surface"><circle r="490" /></clipPath>
         </defs>
-        <g fill="#cae5ff">
+        <g fill="#f3dccb">
           <circle
             v-for="n in 140"
             :key="n"
@@ -149,13 +149,13 @@ async function login(mode: string) {
           <circle
             r="490"
             fill="url(#planet)"
-            stroke="#aafaff"
+            stroke="#ffd8bd"
             stroke-width="2"
           />
           <g
             clip-path="url(#surface)"
             transform="rotate(-22)"
-            stroke="#74caff"
+            stroke="#ff9c6e"
             stroke-width=".85"
           >
             <g opacity=".22">
@@ -211,8 +211,8 @@ async function login(mode: string) {
           :key="point"
           :transform="`translate(${point})`"
         >
-          <circle r="17" fill="#3dceff44" stroke="#94edff99" />
-          <circle r="6" fill="white" stroke="#74ebff" stroke-width="3" />
+          <circle r="17" fill="#ff7a4544" stroke="#ffc9a899" />
+          <circle r="6" fill="white" stroke="#ff9c6e" stroke-width="3" />
         </g>
       </svg>
       <div class="brandLockup">
@@ -447,9 +447,9 @@ async function login(mode: string) {
   border-radius: 32px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 5% 4%, #2754af88, transparent 45%),
-    radial-gradient(ellipse at 80% 70%, #1e54cf99, transparent 53%),
-    linear-gradient(160deg, #081534, #0a2158 65%, #050d28);
+    radial-gradient(ellipse at 8% 6%, #ff7a4533, transparent 42%),
+    radial-gradient(ellipse at 85% 75%, #c9441640, transparent 52%),
+    linear-gradient(160deg, #1d1c19, #141311 65%, #0c0b0a);
   color: #fff;
 }
 .routes {
@@ -475,7 +475,7 @@ async function login(mode: string) {
   text-align: center;
 }
 .brandLockup p {
-  color: #d3e4ff;
+  color: #e9dccf;
   font-size: 16px;
   letter-spacing: 0.18em;
   margin-top: 12px;
@@ -493,12 +493,12 @@ async function login(mode: string) {
   height: 1.16em;
   padding: 0.21em;
   border-radius: 0.32em;
-  background: linear-gradient(140deg, #ffffff35, #5484ff22);
-  border: 1px solid #ffffff50;
+  background: linear-gradient(140deg, #ffffff22, #ff7a4522);
+  border: 1px solid #ffffff40;
   box-shadow:
-    inset 0 1px 8px #cbf6ff33,
-    0 0 36px #509cff55;
-  color: #bcf5ff;
+    inset 0 1px 8px #ffe2d033,
+    0 0 36px #ff7a4555;
+  color: #ffc7ad;
 }
 .loginCard {
   display: flex;
@@ -654,7 +654,7 @@ async function login(mode: string) {
   .loginPage {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: clamp(180px, 38svh, 370px) 1fr;
-    background: #091c46;
+    background: #141311;
   }
   .loginIntro {
     margin: 0;
