@@ -1,3 +1,4 @@
+import rootPackage from "../../../package.json" with { type: "json" };
 import { Hono } from "hono";
 import { randomBytes } from "node:crypto";
 import { country } from "@egress/parsers";
@@ -50,7 +51,9 @@ export function createApp(
     await platformRows(db);
     return context.json({ status: "ok" });
   });
-  app.get("/api/version", (context) => context.json({ version: "2.3.2" }));
+  app.get("/api/version", (context) =>
+    context.json({ version: rootPackage.version }),
+  );
   app.onError((_, c) => c.json({ error: "请求处理失败" }, 500));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");

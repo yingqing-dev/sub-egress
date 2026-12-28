@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { randomBytes } from "node:crypto";
+import rootPackage from "../package.json" with { type: "json" };
 
 const executable = resolve(process.argv[2] ?? "dist/sub-egress");
 const directory = mkdtempSync(join(tmpdir(), "sub-egress 验证-"));
@@ -41,7 +42,7 @@ let child = await start();
 try {
   const html = await (await request("/setup")).text();
   assert.deepEqual(await (await request("/api/version")).json(), {
-    version: "2.3.2",
+    version: rootPackage.version,
   });
   assert.ok(html.includes('id="app"'));
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
