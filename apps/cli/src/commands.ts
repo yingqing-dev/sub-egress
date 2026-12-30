@@ -40,12 +40,14 @@ export function parse(args: string[]) {
     }
     if (!arg.startsWith("--")) usage("未知参数");
     const key = arg.slice(2);
-    if (key in options) usage("重复参数");
-    if (["human", "token-stdin", "no-open"].includes(key)) options[key] = "1";
+    if (key in options && key !== "target") usage("重复参数");
+    if (["human", "token-stdin", "no-open", "all", "force"].includes(key))
+      options[key] = "1";
     else {
       const v = args[++i];
       if (!v || v.startsWith("-")) usage("缺少参数值");
-      options[key] = v;
+      options[key] =
+        key === "target" && key in options ? options[key] + "," + v : v;
     }
   }
   const name =

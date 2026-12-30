@@ -3,10 +3,12 @@ import {
   Failure,
   help,
   parse,
+  usage,
   version,
   type Edition,
 } from "./commands";
-import { skill } from "./skill";
+import { doctor } from "./doctor";
+import { SKILL_TARGETS, skillForOptions, type SkillTarget } from "./skill";
 import { online } from "./actions";
 import { update } from "./update";
 
@@ -68,7 +70,16 @@ export async function runCli(args: string[], edition: Edition) {
         arch: process.arch,
         skillVersion: version,
       };
-    else if (name === "serve" && edition === "full")
+    else if (name === "doctor") {
+      const report = doctor();
+      output({
+        ok: true,
+        code: "OK",
+        data: report,
+        warnings: report.warnings,
+      });
+      return;
+    } else if (name === "serve" && edition === "full")
       throw new Failure(2, "USAGE", "使用 sub-egress serve [--no-open]");
     else if (name === "serve")
       throw new Failure(
@@ -77,7 +88,27 @@ export async function runCli(args: string[], edition: Edition) {
         "请运行 sub-egress update --edition full",
       );
     else if (name.startsWith("skill ")) {
-      data = skill(name, options.dir);
+      const targets = options.target
+        ? options.target
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : undefined;
+      if (targets) {
+        if (!targets.length) usage("缺少 --target 值");
+        for (const t of targets) {
+          if (!SKILL_TARGETS.includes(t as SkillTarget))
+            usage(
+              `未知 --target：${t}，可选 ${SKILL_TARGETS.join("、")}`,
+            );
+        }
+      }
+      data = skillForOptions(name, {
+        dir: options.dir,
+        target: targets as SkillTarget[] | undefined,
+        all: !!options.all,
+        force: !!options.force,
+      });
       if (typeof data === "string") {
         console.log(data);
         return;

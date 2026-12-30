@@ -267,10 +267,32 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     await run("skill install");
     const dir = join(home, ".agents/skills/sub-egress");
     expect(existsSync(join(dir, "references/commands.md"))).toBe(true);
-    expect((await run("skill status")).data.current).toBe(true);
+    const allStatus = (await run("skill status")).data.targets;
+    expect(allStatus.map((t: any) => t.target)).toEqual([
+      "agents",
+      "claude",
+      "codex",
+      "agy",
+    ]);
+    expect(allStatus.find((t: any) => t.target === "agents").current).toBe(
+      true,
+    );
+    await run("skill status --all", 2);
+    await run("skill install --all", 2);
+    await run("skill uninstall --all", 2);
+    await run("skill uninstall --target agents --force", 2);
+    expect((await run("doctor")).data.expectedBin).toBe(
+      join(home, ".local/bin/sub-egress"),
+    );
     writeFileSync(join(dir, "SKILL.md"), "local");
     await run("skill install", 7);
     expect(readFileSync(join(dir, "SKILL.md"), "utf8")).toBe("local");
+    await run("skill install --force");
+    expect(readFileSync(join(dir, "SKILL.md"), "utf8")).not.toBe("local");
+    expect((await run("skill uninstall --target agents")).data.uninstalled).toBe(
+      true,
+    );
+    expect(existsSync(dir)).toBe(false);
     await run("login --server http://example.org --token-stdin", 2, token());
   } finally {
     server.stop(true);

@@ -4,9 +4,23 @@ function command(policy: Policy, summary: string, args = "") {
 }
 export const commands = {
   version: command("offline", "版本、发行包与平台"),
+  doctor: command("offline", "只读检查 CLI 入口、目录权限与默认 Skill"),
   serve: command("offline", "启动本机服务（full）", "[--no-open]"),
-  "skill install": command("offline", "安装随包 Skill", "[--dir PATH]"),
-  "skill status": command("offline", "检查随包文件与安装状态", "[--dir PATH]"),
+  "skill install": command(
+    "offline",
+    "安装随包 Skill",
+    "[--dir PATH | --target NAME | --all --force] [--force]",
+  ),
+  "skill status": command(
+    "offline",
+    "检查随包文件与安装状态",
+    "[--dir PATH | --target NAME]",
+  ),
+  "skill uninstall": command(
+    "offline",
+    "卸载受管 Skill 目录",
+    "[--dir PATH | --target NAME]",
+  ),
   "skill dump": command("offline", "输出 Skill 主文件"),
   update: command(
     "offline",

@@ -179,7 +179,11 @@ export async function update(
     process.stderr.write("切换后本路径仅提供 CLI，请核对服务启动路径。\n");
   }
   const status = skill("skill status");
-  if (typeof status === "string" || status.conflicts.length)
+  if (
+    typeof status === "string" ||
+    !("conflicts" in status) ||
+    status.conflicts.length
+  )
     throw new Failure(7, "SKILL_CONFLICT", "请先处理本地 Skill 修改");
   const bytes = new Uint8Array(
     await (
