@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-30
+
+- 探测节点入口归属地，名称地区与入口地区不一致时记为机场自带中转，显示名加 `↪ ` 前缀。地区分组仍按名称。CLI 节点列表返回 `hop` 与 `entryRegion`。
+- Clash、FlClash 和 Stash 为每个供应商生成自动测速组 `[源·CODE]` 和手工选择组 `[供应商·CODE]`。平台与账号可分别开关；关闭后不再生成这些组。业务策略组仍只引用策略组，不直接放入节点。
+- CLI 新增 `providers list`、`providers enable`、`providers disable` 和 `providers account enable|disable|inherit`。同步更新随包 Skill。
+
 ## [2.6.0] - 2026-12-30
 
 - 每个远程订阅源可选择直连优先、代理优先、仅代理或仅直连。预检、手动、批量与定时刷新统一使用该策略，重定向保留策略。
