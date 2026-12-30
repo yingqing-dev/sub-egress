@@ -42,6 +42,12 @@ export const commands = {
   capabilities: command("session", "当前账号的可用操作"),
   "sources list": command("read", "列出可见来源"),
   "sources show": command("read", "查看单个来源", "ID"),
+  "sources probe": command("action", "预检已保存的来源，不保存结果", "ID"),
+  "sources history": command(
+    "read",
+    "查询刷新记录",
+    "ID [--request-id UUID] [--limit N] [--offset N]",
+  ),
   "sources refresh": command("action", "刷新一个远程来源", "ID"),
   "nodes list": command("read", "列出可见节点", "[--region CODE]"),
   "nodes ping": command(

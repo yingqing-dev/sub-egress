@@ -6,7 +6,10 @@ import { createApp } from "./api";
 import { scheduler } from "./resources";
 import { sharing } from "./sharing";
 
+import { validSyncProxy } from "./network";
 const env = process.env;
+if (env.SUBSCRIPTION_SYNC_PROXY && !validSyncProxy(env.SUBSCRIPTION_SYNC_PROXY))
+  console.warn("SUBSCRIPTION_SYNC_PROXY 配置无效，订阅同步仅可直连");
 process.umask(0o077);
 const config = storageConfig(env);
 const origin = new URL(config.origin);

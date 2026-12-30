@@ -6,6 +6,9 @@ import {
   openSQLite,
   seed,
   addFeed,
+  currentFeeds,
+  history,
+  pruneSync,
   accounts,
   token,
   setPlatform,
@@ -173,7 +176,20 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
       // Stand in for the remote provider so this test never contacts an external feed.
       if (path === "/api/sources/1" && req.method === "POST") {
         refreshCount++;
-        return Response.json({ ok: true });
+        const requestId = new URL(req.url).searchParams.get("requestId");
+        return Response.json({
+          record: {
+            requestId,
+            status: "success",
+            startedAt: new Date().toISOString(),
+            finishedAt: new Date().toISOString(),
+            trigger: "manual",
+            before: 0,
+            after: 1,
+            count: 5,
+            attempts: [],
+          },
+        });
       }
       const response = await app.fetch(req);
       if (path !== "/api/workspace" || !response.ok) return response;
@@ -217,6 +233,10 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     expect((await run("status")).data.role).toBe("admin");
     await run("rules check example.org");
     await run("sources list");
+    expect((await run("sources show 1 --human")).data.usage.expires).toBe(
+      "未知",
+    );
+    expect((await run("sources history 1")).data.total).toBe(0);
     expect((await run("sources refresh 1")).data.revision).toBe(1);
     expect(refreshCount).toBe(1);
     legacy = true;
@@ -289,9 +309,9 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     expect(readFileSync(join(dir, "SKILL.md"), "utf8")).toBe("local");
     await run("skill install --force");
     expect(readFileSync(join(dir, "SKILL.md"), "utf8")).not.toBe("local");
-    expect((await run("skill uninstall --target agents")).data.uninstalled).toBe(
-      true,
-    );
+    expect(
+      (await run("skill uninstall --target agents")).data.uninstalled,
+    ).toBe(true);
     expect(existsSync(dir)).toBe(false);
     await run("login --server http://example.org --token-stdin", 2, token());
   } finally {
@@ -299,3 +319,70 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     store.close();
   }
 }, 30000);
+
+for (const engine of ["SQLite", "PG"])
+  test(
+    engine + " 来源预检、去重、隔离、历史和清理",
+    async () => {
+      const store =
+        engine === "SQLite"
+          ? openSQLite(join(folder(), "sync.db"), true)
+          : await openLocal(true);
+      try {
+        const { app, admin, member } = await fixture(store.db);
+        const [source] = await addFeed(store.db, {
+          owner: 1,
+          name: "source",
+          urls: [{ url: "https://127.0.0.1/private-secret", format: "auto" }],
+          proxies: [],
+        });
+        const id = source!.id,
+          key = crypto.randomUUID();
+        const call = (
+          path: string,
+          method = "GET",
+          body?: unknown,
+          token = admin,
+        ) =>
+          app.request("/api/sources/" + path, {
+            method,
+            headers: { authorization: "Bearer " + token },
+            body: JSON.stringify(body),
+          });
+        const diag = id + "/diagnostics";
+        expect((await call(diag, "GET", undefined, member)).status).toBe(403);
+        const probe = await call("probe?diagnostics=1", "POST", {
+          id,
+          revision: 0,
+          links: [{ index: 0, format: "auto" }],
+        });
+        expect(probe.status).toBe(400);
+        const content = await probe.text();
+        expect(content).toContain("ADDRESS_BLOCKED");
+        expect(content).not.toContain("private-secret");
+        expect((await currentFeeds(store.db, id))[0]?.checked).toBeNull();
+        expect((await (await call(diag)).json()).total).toBe(0);
+        const submit = async () =>
+          (await call(id + "?requestId=" + key, "POST")).json();
+        const first = await submit();
+        expect(first.record.status).toBe("failed");
+        expect(await submit()).toEqual(first);
+        expect(
+          (await (await call(diag + "?requestId=" + key)).json()).items,
+        ).toEqual([first.record]);
+        for (let i = 0; i < 31; i++)
+          await call(id + "?requestId=" + crypto.randomUUID(), "POST");
+        const page = await (await call(diag + "?offset=1&limit=2")).json();
+        expect(page.total).toBe(30);
+        expect(page.items.length).toBe(2);
+        await pruneSync(store.db, Date.now() + 31 * 86400000);
+        expect((await history(store.db, id, 1)).total).toBe(0);
+        await submit();
+        expect((await call(String(id), "DELETE")).ok).toBe(true);
+        expect((await history(store.db, id, 1)).total).toBe(0);
+      } finally {
+        await store.close();
+      }
+    },
+    30000,
+  );

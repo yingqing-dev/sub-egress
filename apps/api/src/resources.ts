@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  type SyncAttempt,
+  type SyncRecord,
   newSource,
   sourceFormat,
   sourceLink,
@@ -7,6 +9,11 @@ import {
   toggle,
 } from "@egress/contracts";
 import {
+  beginSync,
+  finishSync,
+  history,
+  clearHistory,
+  pruneSync,
   addFeed,
   changeFeed,
   currentFeeds,
@@ -43,8 +50,43 @@ function resolveLinks(links: z.infer<typeof linkEdits>, source?: Feed) {
   );
 }
 export async function refresh(db: DB, source: Feed, loader = load) {
+  return (
+    (
+      await executeRefresh(
+        db,
+        source,
+        0,
+        "scheduled",
+        crypto.randomUUID(),
+        loader,
+      )
+    )?.status === "success"
+  );
+}
+export async function executeRefresh(
+  db: DB,
+  source: Feed,
+  actor: number,
+  trigger: SyncRecord["trigger"],
+  requestId: string,
+  loader = load,
+) {
+  const r: SyncRecord = {
+    requestId,
+    trigger,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    before: source.revision,
+    after: null,
+    count: source.proxies.length,
+    status: "running",
+    attempts: [],
+  };
+  if (!(await beginSync(db, source.id, actor, r)))
+    return (await history(db, source.id, actor, requestId)).items[0];
+  let saving = false;
   try {
-    const result = await loader(source.urls);
+    const result = await loader(source.urls, undefined, r.attempts);
     const previous = new Map(
       source.proxies.map((proxy) => [
         JSON.stringify([proxy.type, proxy.original_name ?? proxy.name]),
@@ -65,16 +107,39 @@ export async function refresh(db: DB, source: Feed, loader = load) {
     }
     const changed =
       JSON.stringify(source.proxies) !== JSON.stringify(result.proxies);
-    const rows = await changeFeed(db, source, {
+    saving = true;
+    r.status = "success";
+    r.after = source.revision + 1;
+    r.count = result.proxies.length;
+    await finishSync(db, source, actor, r, {
       ...result,
       latency: changed ? {} : undefined,
       revision: source.revision + 1,
     });
-    return !!rows.length;
   } catch {
-    await changeFeed(db, source, { status: "error", checked: new Date() });
-    return false;
+    r.status = "failed";
+    r.after = source.revision;
+    r.count = source.proxies.length;
+    if (saving || !r.attempts.length)
+      r.attempts.push({
+        stage: saving ? "save" : "unknown",
+        code: saving ? "SAVE_FAILED" : "UNKNOWN",
+        linkIndex: 0,
+        redirectIndex: 0,
+        route: "local",
+        durationMs: 0,
+      });
+    try {
+      await finishSync(db, source, actor, r, {
+        status: "error",
+        checked: new Date(),
+      });
+    } catch {
+      console.warn("订阅刷新结果保存失败");
+      throw Error("SAVE_FAILED");
+    }
   }
+  return r;
 }
 export async function ping(
   db: DB,
@@ -109,6 +174,7 @@ export function scheduler(db: DB) {
     lastPing = Date.now();
   async function tick() {
     try {
+      await pruneSync(db);
       const [global] = await platformRows(db);
       const sync = global?.value.syncMinutes ?? 60,
         interval = global?.value.pingMinutes;
@@ -156,7 +222,40 @@ function sourceFailure(error: unknown) {
   return "无法读取订阅，请检查链接和所选格式";
 }
 export function resources(app: Service, db: DB) {
+  const windows = new Map<number, { until: number; count: number }>();
+  function limited(id: number) {
+    const now = Date.now();
+    for (const [key, value] of windows)
+      if (value.until <= now) windows.delete(key);
+    const window = windows.get(id) ?? { until: now + 60000, count: 0 };
+    windows.set(id, window);
+    return ++window.count > 60;
+  }
+  app.get("/api/sources/:id/diagnostics", async (c) => {
+    const me = c.get("account"),
+      id = Number(c.req.param("id"));
+    const query = z
+      .object({
+        requestId: z.string().uuid().optional(),
+        limit: z.coerce.number().int().min(1).max(30).default(10),
+        offset: z.coerce.number().int().nonnegative().default(0),
+      })
+      .safeParse(c.req.query());
+    if (!query.success || !Number.isSafeInteger(id) || id <= 0)
+      return c.text("参数错误", 400);
+    if (limited(me.id)) return c.text("请求过于频繁", 429);
+    const [source] = await currentFeeds(db, id);
+    if (
+      !source ||
+      (source.owner === null ? me.role !== "admin" : source.owner !== me.id)
+    )
+      return c.text("无权限", 403);
+    const { requestId, limit, offset } = query.data;
+    return c.json(await history(db, id, me.id, requestId, limit, offset));
+  });
   app.post("/api/sources/probe", async (context) => {
+    if (limited(context.get("account").id))
+      return context.text("请求过于频繁", 429);
     const input = z
       .strictObject({
         links: linkEdits,
@@ -181,14 +280,23 @@ export function resources(app: Service, db: DB) {
     const resolved = resolveLinks(links, source);
     if (!resolved.success)
       return context.text("链接无效或重复，请检查所选格式", 400);
+    const attempts: SyncAttempt[] = [],
+      start = Date.now(),
+      detail = context.req.query("diagnostics") === "1";
     try {
-      const data = await load(resolved.data);
+      const data = await load(resolved.data, undefined, attempts);
       return context.json({
+        ...(detail ? { attempts, durationMs: Date.now() - start } : {}),
         count: data.proxies.length,
         quota: data.quota,
         types: [...new Set(data.proxies.map((item) => item.type))],
       });
     } catch (error) {
+      if (detail)
+        return context.json(
+          { code: "PROBE_FAILED", attempts, durationMs: Date.now() - start },
+          400,
+        );
       return context.text(sourceFailure(error), 400);
     }
   });
@@ -244,7 +352,11 @@ export function resources(app: Service, db: DB) {
     let refreshed = 0,
       failed = 0;
     for (const source of sources)
-      if (await refresh(db, source)) refreshed++;
+      if (
+        (await executeRefresh(db, source, me.id, "batch", crypto.randomUUID()))
+          ?.status === "success"
+      )
+        refreshed++;
       else failed++;
     return context.json({
       ok: failed === 0,
@@ -263,7 +375,18 @@ export function resources(app: Service, db: DB) {
       return context.text("无权限", 403);
     if (context.req.method === "POST") {
       if (!isRemote(source)) return context.text("此订阅源不支持远程刷新", 400);
-      return (await refresh(db, source))
+      const key = context.req.query("requestId");
+      if (key !== undefined && !z.string().uuid().safeParse(key).success)
+        return context.text("参数错误", 400);
+      const result = await executeRefresh(
+        db,
+        source,
+        me.id,
+        "manual",
+        key ?? crypto.randomUUID(),
+      );
+      if (key && result) return context.json({ record: result });
+      return result?.status === "success"
         ? context.json({ ok: true })
         : context.text("刷新失败，已保留原有节点", 409);
     }
@@ -298,6 +421,7 @@ export function resources(app: Service, db: DB) {
       ...changes,
       revision: source.revision + 1,
     });
+    if (rows.length && changes.removed) await clearHistory(db, id);
     return rows.length
       ? context.json({ ok: true })
       : context.text("订阅源已更新，请刷新", 409);

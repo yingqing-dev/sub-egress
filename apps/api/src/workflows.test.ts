@@ -7,6 +7,7 @@ import {
   addKey,
   keysFor,
   resetPassword,
+  history,
   currentFeeds,
   openSQLite,
   type DB,
@@ -261,9 +262,8 @@ for (const engine of ["SQLite", "PostgreSQL"])
         await (await app.request(link + "?target=flclash")).text(),
       ).toContain(`icon: ${iconUrl}`);
       expect(
-        (
-          await (await app.request("/api/workspace", { headers })).json()
-        ).settings.title,
+        (await (await app.request("/api/workspace", { headers })).json())
+          .settings.title,
       ).toBe("API Updated");
       expect(
         (
@@ -674,6 +674,13 @@ for (const engine of ["SQLite", "PostgreSQL"])
         legacy_order: 17,
       });
       expect(await refresh(store.db, feed!, async () => data)).toBe(false);
+      const audit = await history(store.db, feed!.id, 0);
+      expect(audit.lastSuccess).toBeTruthy();
+      expect(audit.items.map((r) => r.status).sort()).toEqual([
+        "conflict",
+        "failed",
+        "success",
+      ]);
     });
     it("远程下载拦截本机、内网与非 HTTPS 地址", async () => {
       for (const url of [

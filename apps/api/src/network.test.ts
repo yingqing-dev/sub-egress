@@ -126,3 +126,73 @@ it("下载响应超过 4 MiB 时拒绝", async () => {
   );
   await expect(download(source)).rejects.toThrow();
 });
+
+it("诊断保留双重失败，拒绝未展开的代理且不泄露凭据", async () => {
+  using request = spyOn(globalThis, "fetch");
+  request.mockRejectedValue(
+    Object.assign(Error("private-secret"), { code: "ECONNRESET" }),
+  );
+  for (const value of ["$(GITHUB_PROXY)", proxy]) {
+    process.env.SUBSCRIPTION_SYNC_PROXY = value;
+    const trace: import("@egress/contracts").SyncAttempt[] = [];
+    await expect(download(source, "auto", 0, trace)).rejects.toThrow();
+    expect(trace.map((t) => t.code)).toEqual([
+      "CONNECT_FAILED",
+      value === proxy ? "CONNECT_FAILED" : "INVALID_PROXY",
+    ]);
+    expect(JSON.stringify(trace)).not.toContain("private-secret");
+    expect(trace[1]?.route).toBe("proxy");
+  }
+});
+it("HTTP 拒绝不回退代理，区分链接和错误状态", async () => {
+  using request = spyOn(globalThis, "fetch");
+  for (const status of [403, 429]) {
+    request.mockResolvedValueOnce(new Response("secret", { status }));
+    const trace: import("@egress/contracts").SyncAttempt[] = [];
+    await expect(download(source, "auto", 0, trace, 1)).rejects.toThrow();
+    expect(trace).toMatchObject([
+      { linkIndex: 1, httpStatus: status, stage: "http", code: "HTTP_STATUS" },
+    ]);
+  }
+});
+
+it("直连超时后代理成功，保留耗时和无节点错误", async () => {
+  process.env.SUBSCRIPTION_SYNC_PROXY = proxy;
+  using request = spyOn(globalThis, "fetch");
+  request
+    .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"))
+    .mockResolvedValueOnce(new Response("proxies: []"));
+  const trace: import("@egress/contracts").SyncAttempt[] = [];
+  await expect(
+    load([{ url: source, format: "clash" }], download, trace),
+  ).rejects.toThrow();
+  expect(trace.slice(0, 2).map((t) => [t.route, t.code])).toEqual([
+    ["direct", "TIMEOUT"],
+    ["proxy", "OK"],
+  ]);
+  expect(trace.at(-1)?.stage).toBe("parse");
+});
+
+it("多链接部分失败时标明失败链接，响应内容不进入诊断", async () => {
+  using request = spyOn(globalThis, "fetch");
+  request
+    .mockResolvedValueOnce(
+      new Response(
+        "proxies: [{name: first, type: socks5, server: a.invalid, port: 1080}]",
+      ),
+    )
+    .mockResolvedValueOnce(new Response("private-secret", { status: 403 }));
+  const attempts: import("@egress/contracts").SyncAttempt[] = [];
+  await expect(
+    load(
+      [
+        { format: "clash", url: source },
+        { format: "clash", url: source + "/next" },
+      ],
+      download,
+      attempts,
+    ),
+  ).rejects.toThrow();
+  expect(attempts.at(-1)).toMatchObject({ linkIndex: 1, httpStatus: 403 });
+  expect(JSON.stringify(attempts)).not.toContain("private-secret");
+});

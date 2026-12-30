@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-30
+
+- CLI 来源详情展示订阅格式、流量、到期时间与缓存状态。新增 `sources probe` 无写入预检、`sources history` 历史查询，更新随包 Skill。
+- 记录直连、代理、解析和保存阶段的脱敏诊断信息，启动时检查同步代理配置。刷新请求支持按请求 ID 去重，网关错误后只回读确认结果。
+- PostgreSQL 和 SQLite 启动时增量创建刷新记录与最近成功时间表。每源保留最近 30 条已结束记录，最长 30 天。升级前请备份数据。
+
 ## [2.4.1] - 2026-12-29
 
 - GitHub 统一在 Ubuntu 上交叉编译发行包，原生 AOT 由自有机器构建。修复交叉编译完整版的内嵌工作台资源路径。

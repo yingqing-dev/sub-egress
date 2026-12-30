@@ -20,6 +20,9 @@ import {
   addFeed,
   visible,
   changeFeed,
+  beginSync,
+  history,
+  pruneSync,
   currentFeeds,
   accounts,
 } from "@egress/database";
@@ -201,4 +204,37 @@ test("已有 PostgreSQL 无须新增配置，缺失或冲突配置不允许回�
     { DATA_DIR: "relative" },
   ])
     expect(() => storageConfig(env)).toThrow();
+});
+
+test("SQLite 中断任务重启后按 unknown 查询，超期清理不影响来源", async () => {
+  const file = join(folder(), "interrupt.db");
+  const store = openSQLite(file, true);
+  const [source] = await addFeed(store.db, { name: "test", proxies: [] });
+  const id = source!.id,
+    requestId = crypto.randomUUID();
+  await beginSync(store.db, id, 1, {
+    requestId,
+    trigger: "manual",
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    status: "running",
+    before: 0,
+    after: null,
+    count: 0,
+    attempts: [],
+  });
+  store.close();
+  const reopened = openSQLite(file, false);
+  try {
+    await pruneSync(reopened.db, Date.now() + 21 * 60000);
+    expect(
+      (await history(reopened.db, id, 1, requestId)).items[0]?.status,
+    ).toBe("unknown");
+    expect((await history(reopened.db, id, 2, requestId)).total).toBe(0);
+    await pruneSync(reopened.db, Date.now() + 31 * 86400000);
+    expect((await history(reopened.db, id, 1)).total).toBe(0);
+    expect((await currentFeeds(reopened.db, id)).length).toBe(1);
+  } finally {
+    reopened.close();
+  }
 });

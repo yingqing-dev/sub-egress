@@ -1,3 +1,5 @@
+import { explain } from "./sources";
+import { probeFailure, syncRecord } from "@egress/contracts";
 import {
   commands,
   Failure,
@@ -98,9 +100,7 @@ export async function runCli(args: string[], edition: Edition) {
         if (!targets.length) usage("缺少 --target 值");
         for (const t of targets) {
           if (!SKILL_TARGETS.includes(t as SkillTarget))
-            usage(
-              `未知 --target：${t}，可选 ${SKILL_TARGETS.join("、")}`,
-            );
+            usage(`未知 --target：${t}，可选 ${SKILL_TARGETS.join("、")}`);
         }
       }
       data = skillForOptions(name, {
@@ -127,6 +127,12 @@ export async function runCli(args: string[], edition: Edition) {
       error instanceof Failure
         ? error
         : new Failure(5, "LOCAL_ERROR", "操作失败，请检查本地权限和文件格式");
+    const attempts = human
+      ? (
+          probeFailure.safeParse(e.data).data ??
+          syncRecord.safeParse(e.data).data
+        )?.attempts
+      : undefined;
     const preview =
       e.exit === 10
         ? (e.data as { nextCommand: string; warnings: string[] })
@@ -136,6 +142,13 @@ export async function runCli(args: string[], edition: Edition) {
       code: e.code,
       message: e.message,
       data: e.data ?? null,
+      ...(attempts ? { summary: explain(attempts) } : {}),
+      ...(e.code === "UNCERTAIN"
+        ? {
+            nextCommand:
+              (e.data as { nextCommand?: string })?.nextCommand ?? null,
+          }
+        : {}),
       ...(preview
         ? { nextCommand: preview.nextCommand, warnings: preview.warnings }
         : {}),

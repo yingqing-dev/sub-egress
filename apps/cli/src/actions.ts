@@ -1,3 +1,10 @@
+import {
+  explain,
+  humanQuota,
+  readHistory,
+  probe,
+  refreshSource,
+} from "./sources";
 import { join } from "node:path";
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
@@ -279,6 +286,8 @@ export async function online(input: Input) {
         options,
       );
   }
+  if (name === "sources history")
+    return readHistory(request, integer(value, 1), options);
   const w = await request<Workspace>("workspace");
   if (name === "groups list")
     return paginate(
@@ -291,18 +300,57 @@ export async function online(input: Input) {
     );
   if (name === "sources list")
     return paginate(w.sources.map(sourceInfo), options);
-  if (name === "sources show" || name === "sources refresh") {
+  if (
+    name === "sources show" ||
+    name === "sources refresh" ||
+    name === "sources probe"
+  ) {
     const id = integer(value, 1);
     const s = w.sources.find((x) => x.id === id);
     if (!s) usage("找不到指定来源");
-    if (name === "sources show") return sourceInfo(s);
+    const modern = account.operations.includes("sources history");
+    if (name === "sources show") {
+      const details = modern
+        ? await readHistory(request, id, { limit: "1" }).catch((e) => {
+            if (e instanceof Failure && e.code === "FORBIDDEN") return null;
+            throw e;
+          })
+        : null;
+      return {
+        ...sourceInfo(s),
+        formats: s.formats,
+        linkCount: s.formats?.length,
+        quota: s.quota ?? null,
+        quotaCached: s.status === "error",
+        ...(options.human
+          ? {
+              usage: humanQuota(s.quota),
+              summary: explain(details?.items[0]?.attempts ?? []),
+            }
+          : {}),
+        diagnosticsAvailable: !!details,
+        lastSuccess: details?.lastSuccess ?? null,
+        latest: details?.items[0] ?? null,
+      };
+    }
     if (!s.remote) usage("来源不支持远程刷新");
-    await request("sources/" + id, "POST");
-    const refreshed = await request<Workspace>("workspace").catch(() => null);
-    const latest = refreshed?.sources.find((x) => x.id === id);
-    if (!latest || latest.revision <= s.revision)
-      throw new Failure(8, "UNVERIFIED", "已请求刷新，请核对来源状态");
-    return sourceInfo(latest);
+    if (name === "sources probe") {
+      const result = await probe(request, s);
+      return options.human
+        ? {
+            ...result,
+            usage: humanQuota(result.quota),
+            summary: explain(result.attempts),
+          }
+        : result;
+    }
+    const { current, record } = await refreshSource(
+      request,
+      s,
+      modern,
+      profile,
+    );
+    return { ...sourceInfo(current), record };
   }
   if (name === "nodes list")
     return paginate(

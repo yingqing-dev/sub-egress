@@ -1,3 +1,4 @@
+import { syncSchema } from "./sync-schema";
 import { drizzle as postgres } from "drizzle-orm/bun-sql";
 import { SQL } from "bun";
 import {
@@ -108,7 +109,7 @@ export async function openPostgres(config: SQL.PostgresOrMySQLOptions) {
         session.ns !== config.connection.search_path)
     )
       throw Error("数据库 Schema 或时区不匹配");
-    await client.unsafe(schema).simple();
+    await client.unsafe(schema + syncSchema).simple();
     await initialize(db);
     return { client, db };
   } catch (error) {
@@ -652,3 +653,5 @@ export async function removeKey(db: DB, owner: number, id: number) {
     return true;
   });
 }
+
+export * from "./sync";

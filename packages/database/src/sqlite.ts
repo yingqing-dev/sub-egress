@@ -1,3 +1,4 @@
+import { syncSchema } from "./sync-schema";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -122,6 +123,7 @@ export function openSQLite(path: string, create: boolean) {
             .run();
         })
         .immediate();
+    client.exec(syncSchema);
     const initialized = () => {
       const state = client
         .query("SELECT initialized FROM installation WHERE id=1")

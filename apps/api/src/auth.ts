@@ -140,6 +140,7 @@ export async function revoke(db: DB, id: number) {
 function allowsApiKey(method: string, path: string) {
   if (["GET", "HEAD"].includes(method))
     return (
+      /^\/api\/sources\/\d+\/diagnostics$/.test(path) ||
       path === "/api/capabilities" ||
       path === "/api/regions" ||
       path === "/api/subscription/summary" ||

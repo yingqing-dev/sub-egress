@@ -211,3 +211,69 @@ export type ProxyConfig = {
   port?: number;
   [key: string]: unknown;
 };
+
+export const syncAttempt = z.object({
+  linkIndex: z.number().int(),
+  redirectIndex: z.number().int(),
+  route: z.enum(["direct", "proxy", "local"]),
+  stage: z.enum([
+    "dns",
+    "address",
+    "tcp",
+    "tls",
+    "http",
+    "body",
+    "parse",
+    "save",
+    "proxy",
+    "unknown",
+  ]),
+  durationMs: z.number().nonnegative(),
+  httpStatus: z.number().int().optional(),
+  code: z.enum([
+    "OK",
+    "DNS_FAILED",
+    "ADDRESS_BLOCKED",
+    "TIMEOUT",
+    "CONNECT_FAILED",
+    "TLS_FAILED",
+    "HTTP_STATUS",
+    "BODY_TOO_LARGE",
+    "BODY_FAILED",
+    "INVALID_PROXY",
+    "PARSE_FAILED",
+    "NO_USABLE_NODES",
+    "SAVE_FAILED",
+    "UNKNOWN",
+  ]),
+});
+export type SyncAttempt = z.infer<typeof syncAttempt>;
+export const syncRecord = z.object({
+  requestId: z.string().uuid(),
+  trigger: z.enum(["manual", "batch", "scheduled"]),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  status: z.enum(["running", "success", "failed", "conflict", "unknown"]),
+  before: z.number(),
+  after: z.number().nullable(),
+  count: z.number(),
+  attempts: z.array(syncAttempt).max(96),
+});
+export type SyncRecord = z.infer<typeof syncRecord>;
+export const syncHistory = z.object({
+  lastSuccess: z.string().nullable(),
+  items: z.array(syncRecord),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export const probeResult = z.object({
+  count: z.number(),
+  types: z.array(z.string()),
+  quota: source.shape.quota,
+  attempts: z.array(syncAttempt).max(96),
+  durationMs: z.number(),
+});
+export const probeFailure = probeResult
+  .pick({ attempts: true, durationMs: true })
+  .extend({ code: z.literal("PROBE_FAILED") });

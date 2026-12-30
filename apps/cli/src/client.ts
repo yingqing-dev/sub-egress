@@ -1,3 +1,4 @@
+import { probeFailure } from "@egress/contracts";
 import { join } from "node:path";
 import { existsSync, readdirSync, unlinkSync } from "node:fs";
 import { base, privateDirectory, read, save } from "./files";
@@ -83,7 +84,10 @@ export function client(credentials: Credentials) {
     body?: unknown,
     revision?: string,
   ): Promise<T> {
-    const writing = method !== "GET" && !path.endsWith("/preview");
+    const writing =
+      method !== "GET" &&
+      !path.endsWith("/preview") &&
+      !path.startsWith("sources/probe?");
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
@@ -96,7 +100,7 @@ export function client(credentials: Credentials) {
             ...(revision ? { "if-match": revision } : {}),
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(writing ? 60000 : 15000),
+          signal: AbortSignal.timeout(method === "GET" ? 15000 : 60000),
         });
       } catch {
         if (method === "GET" && !attempt) continue;
@@ -112,6 +116,20 @@ export function client(credentials: Credentials) {
         throw new Failure(4, "FORBIDDEN", "账号或密钥无权执行此操作");
       if (status === 412 || status === 428)
         throw new Failure(7, "CONFLICT", "配置已变化，请重新预览");
+      if (status === 400 && path.startsWith("sources/probe?")) {
+        const failure = probeFailure.safeParse(
+          await response.json().catch(() => null),
+        );
+        if (failure.success)
+          throw new Failure(
+            7,
+            "PROBE_FAILED",
+            "预检失败，未修改来源",
+            failure.data,
+          );
+      }
+      if (status === 409 && path.startsWith("sources/probe?"))
+        throw new Failure(7, "REVISION_CONFLICT", "来源已更新，请重新查询");
       if (status === 409)
         throw new Failure(
           7,

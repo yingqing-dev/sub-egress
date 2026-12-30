@@ -5,35 +5,78 @@ import ip from "ipaddr.js";
 import {
   sourceLinks,
   type SourceLink,
+  type SyncAttempt,
   type ProxyConfig,
 } from "@egress/contracts";
 import { parseSource } from "@egress/parsers";
 
+export function validSyncProxy(raw: string) {
+  try {
+    if (/\$[({]/.test(raw)) return false;
+    const u = new URL(raw);
+    return (
+      /^https?:$/.test(u.protocol) &&
+      !!u.hostname &&
+      !/[\s$(){}]/.test(u.hostname) &&
+      u.port !== "0" &&
+      u.pathname === "/" &&
+      !u.search &&
+      !u.hash
+    );
+  } catch {
+    return false;
+  }
+}
+class Blocked extends Error {}
 async function address(host: string) {
   const name = host.replace(/^\[|\]$/g, "");
-  if (!name || name.endsWith(".invalid")) throw Error();
+  if (!name || name.endsWith(".invalid")) throw new Blocked();
   const answers = await lookup(name, { all: true });
   if (
     !answers[0] ||
     answers.some((answer) => ip.process(answer.address).range() !== "unicast")
   )
-    throw Error();
+    throw new Blocked();
   return answers[0].address;
 }
 export async function download(
   raw: string,
   format: SourceLink["format"] = "auto",
   redirects = 0,
+  attempts: SyncAttempt[] = [],
+  linkIndex = 0,
 ): Promise<{ text: string; usage: string }> {
+  let route: SyncAttempt["route"] = "direct",
+    start = Date.now();
+  const log = (
+    stage: SyncAttempt["stage"],
+    code: SyncAttempt["code"],
+    httpStatus?: number,
+  ) =>
+    attempts.push({
+      stage,
+      code,
+      linkIndex,
+      redirectIndex: redirects,
+      route,
+      durationMs: Date.now() - start,
+      httpStatus,
+    });
   const url = new URL(raw);
   if (
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
     redirects > 3
-  )
+  ) {
+    log("address", "ADDRESS_BLOCKED");
     throw Error();
-  const host = await address(url.hostname);
+  }
+  const host = await address(url.hostname).catch((e) => {
+    if (e instanceof Blocked) log("address", "ADDRESS_BLOCKED");
+    else log("dns", "DNS_FAILED");
+    throw e;
+  });
   const headers = {
     Host: url.host,
     "User-Agent":
@@ -55,7 +98,15 @@ export async function download(
       keepalive: false,
       signal: AbortSignal.timeout(12000),
     });
+  function failure(e: { code?: string; name?: string }) {
+    if (e.name === "TimeoutError" || e.code === "ETIMEDOUT")
+      log("tcp", "TIMEOUT");
+    else if (/CERT|TLS|SSL|ISSUER/.test(e.code ?? "")) log("tls", "TLS_FAILED");
+    else if (e.code) log("tcp", "CONNECT_FAILED");
+    else log("unknown", "UNKNOWN");
+  }
   const response = await request().catch((error) => {
+    failure(error);
     const proxy = process.env.SUBSCRIPTION_SYNC_PROXY;
     if (
       !proxy ||
@@ -72,56 +123,106 @@ export async function download(
       ].includes(error.name === "TimeoutError" ? error.name : error.code)
     )
       throw error;
-    return request(proxy);
+    route = "proxy";
+    start = Date.now();
+    if (!validSyncProxy(proxy)) {
+      log("proxy", "INVALID_PROXY");
+      throw Error();
+    }
+    return request(proxy).catch((e) => {
+      failure(e);
+      throw e;
+    });
   });
   if (response.status !== 200) {
+    log("http", "HTTP_STATUS", response.status);
     await response.body?.cancel();
     const location = response.headers.get("location");
     if (location && [301, 302, 303, 307, 308].includes(response.status))
-      return download(new URL(location, url).href, format, redirects + 1);
+      return download(
+        new URL(location, url).href,
+        format,
+        redirects + 1,
+        attempts,
+        linkIndex,
+      );
     throw Error();
   }
-  if (!response.body) throw Error();
+  if (!response.body) {
+    log("body", "BODY_FAILED");
+    throw Error();
+  }
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > 4 * 1024 * 1024) throw Error();
-    chunks.push(chunk);
+  try {
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > 4 * 1024 * 1024) throw Error();
+      chunks.push(chunk);
+    }
+  } catch (e) {
+    log("body", size > 4 * 1024 * 1024 ? "BODY_TOO_LARGE" : "BODY_FAILED");
+    throw e;
   }
+  log("http", "OK", 200);
   return {
     text: Buffer.concat(chunks).toString(),
     usage: response.headers.get("subscription-userinfo") ?? "",
   };
 }
-export async function load(links: SourceLink[], fetchSource = download) {
+export async function load(
+  links: SourceLink[],
+  fetchSource = download,
+  attempts: SyncAttempt[] = [],
+) {
   const urls = sourceLinks.parse(links);
   const nodes = new Map<string, ProxyConfig>();
   let used = 0,
     total = 0,
     expire: number | undefined;
   let receivedQuota = false;
-  for (const { url, format } of urls) {
+  for (const [linkIndex, { url, format }] of urls.entries()) {
     const { text, usage } =
       format === "socks5"
         ? { text: url, usage: "" }
-        : await fetchSource(url, format);
-    for (const proxy of parseSource(text, format)) {
-      if (
-        format !== "socks5" &&
-        /流量|重置|到期|官网|最新地址|获取最新|注意:|通知|TG群|频道|不推荐|expire|traffic|reset|website|telegram|notice|info/i.test(
-          proxy.name,
+        : await fetchSource(url, format, 0, attempts, linkIndex);
+    const start = Date.now();
+    try {
+      for (const proxy of parseSource(text, format)) {
+        if (
+          format !== "socks5" &&
+          /流量|重置|到期|官网|最新地址|获取最新|注意:|通知|TG群|频道|不推荐|expire|traffic|reset|website|telegram|notice|info/i.test(
+            proxy.name,
+          )
         )
-      )
-        continue;
-      const key = JSON.stringify([
-        proxy.type,
-        proxy.server,
-        proxy.port,
-        proxy.name,
-      ]);
-      if (!nodes.has(key)) nodes.set(key, proxy);
-      if (nodes.size > 5000) throw Error();
+          continue;
+        const key = JSON.stringify([
+          proxy.type,
+          proxy.server,
+          proxy.port,
+          proxy.name,
+        ]);
+        if (!nodes.has(key)) nodes.set(key, proxy);
+        if (nodes.size > 5000) throw Error();
+      }
+      attempts.push({
+        stage: "parse",
+        code: "OK",
+        route: "local",
+        durationMs: Date.now() - start,
+        linkIndex,
+        redirectIndex: 0,
+      });
+    } catch (e) {
+      attempts.push({
+        stage: "parse",
+        code: "PARSE_FAILED",
+        route: "local",
+        durationMs: Date.now() - start,
+        linkIndex,
+        redirectIndex: 0,
+      });
+      throw e;
     }
     if (receivedQuota || !usage) continue;
     const fields = Object.fromEntries(
@@ -134,7 +235,17 @@ export async function load(links: SourceLink[], fetchSource = download) {
     used = (fields.upload ?? 0) + (fields.download ?? 0);
     if (fields.expire) expire = fields.expire;
   }
-  if (!nodes.size) throw Error("NO_USABLE_NODES");
+  if (!nodes.size) {
+    attempts.push({
+      stage: "parse",
+      code: "NO_USABLE_NODES",
+      route: "local",
+      linkIndex: urls.length - 1,
+      redirectIndex: 0,
+      durationMs: 0,
+    });
+    throw Error("NO_USABLE_NODES");
+  }
   return {
     urls,
     proxies: [...nodes.values()],

@@ -100,3 +100,14 @@ GitHub Actions 使用 Ubuntu。先执行 `bun run build`，再执行 `bun script
 开发机可在仓库根目录执行 `bun run link`，在 `~/.local/bin/sub-egress` 创建指向 `apps/cli/src/main.ts` 的唯一开发态符号链接，自动清理遗留的 `~/.bun/bin/sub-egress` 并安装默认 `agents` Skill（不修改 shell rc 文件）。用 `which -a sub-egress` 和 `sub-egress doctor` 核对入口唯一性。
 
 在独立的 PostgreSQL 18 开发库上运行仓库测试。执行 `bun run build:packages` 构建本机发行包，`bun scripts/check-cli.ts` 验证安装、切换、校验失败和回退，`bun run check:sqlite --with-cli` 验证无源码启动与跨发行包授权。发布清单和校验文件位于 dist/release。
+
+## 订阅源诊断
+
+- `sub-egress sources show 3 --human` 显示格式、链接数、用量、到期时间、缓存标记、上次成功时间和最新记录。JSON 配额使用字节及 Unix 秒。checked 代表最后检查，lastSuccess 仅反映启用诊断后的成功刷新，缺失为 null。
+- `sub-egress sources probe 3` 下载并解析已存链接。它会消耗上游请求额度，不更新节点、状态、版本或历史。结果包含协议、数量、流量及耗时。
+- `sub-egress sources history 3 --limit 10 --offset 0` 返回最近记录，每页最多 30 条。加 `--request-id UUID` 查询本人发起的刷新。记录按来源保留最近 30 条已结束任务，最长 30 天。后台清理将超过 20 分钟未完成的任务标为 unknown。预检和历史共用每账号每分钟 60 次的实例内限制。
+- `sub-egress sources refresh 3` 仅提交一次。断连或网关错误后按请求 ID 回读，退出码 8 表示结果待确认，按 nextCommand 查询。旧版只能核对版本变化，无法确认归属。去重只在记录保留期间有效。
+
+只有个人源所有者和共享源管理员可以预检或查询记录。共享订阅者仍可查看基础详情。诊断中的 linkIndex 和 redirectIndex 从 0 开始，durationMs 为毫秒。先看直连，再看代理。INVALID_PROXY 时检查 SUBSCRIPTION_SYNC_PROXY 的变量展开、协议、主机和端口。HTTP_STATUS 时检查状态码，PARSE_FAILED 时检查格式。使用已有 HTTPS 下载限制，不能通过诊断请求指定代理。
+
+API 通过 capabilities 的 sources history 和 sources probe 协商。GET /api/sources/:id/diagnostics 接受 requestId、limit、offset。POST /api/sources/:id?requestId=UUID 返回 record，按账号、来源和请求 ID 去重。POST /api/sources/probe?diagnostics=1 返回 attempts。未传新参数的旧调用继续使用原响应。
