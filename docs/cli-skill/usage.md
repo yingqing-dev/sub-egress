@@ -87,7 +87,9 @@ sub-egress skill status
 
 程序备份在同目录的 sub-egress.previous 或 sub-egress.exe.previous。用 `bash install.sh --rollback` 或 `.\install.ps1 -Rollback` 恢复，指定过安装目录时使用相同目录。回退后运行 version 和 skill status，按需运行 skill install。数据库版本兼容性按对应版本发行说明核对。
 
-Skill 默认安装到 `~/.agents/skills/sub-egress`。已有本地修改时，使用 `sub-egress skill install --dir ./sub-egress-review` 导出新版比较。主文件和 references 均随可执行文件分发。
+Skill 默认安装到 `~/.agents/skills/sub-egress`。`skill status` 默认检查全部 4 个内置目标（`agents`、`claude`、`codex`、`agy`），不支持 `--all`。`skill install` 支持 `--target NAME`（可重复或逗号分隔）和 `--all --force`（`--all` 必须配合 `--force`）；`skill uninstall` 支持 `--target NAME` 或 `--dir PATH`，不支持 `--all` 与 `--force`。已有本地修改时，使用 `sub-egress skill install --dir ./sub-egress-review` 导出新版比较。主文件和 references 均随可执行文件分发。
+
+本地配置与备份目录沿用既有布局（`~/.config/sub-egress` 与 `~/.local/share/sub-egress/backups`），不会迁移或覆盖已有用户备份。可运行 `sub-egress doctor` 只读检查唯一入口、目录权限与默认 Skill 状态。
 
 ## 构建分工
 
@@ -95,6 +97,6 @@ GitHub Actions 使用 Ubuntu。先执行 `bun run build`，再执行 `bun script
 
 ## 开发验证
 
-开发机可在仓库根目录执行 `bun run build:cli` 和 `bun link`，将 `sub-egress` 链接到本项目编译的纯 CLI。用 `command -v sub-egress` 检查路径，再执行 `sub-egress skill install`。重新构建后该链接指向最新本地产物。
+开发机可在仓库根目录执行 `bun run link`，在 `~/.local/bin/sub-egress` 创建指向 `apps/cli/src/main.ts` 的唯一开发态符号链接，自动清理遗留的 `~/.bun/bin/sub-egress` 并安装默认 `agents` Skill（不修改 shell rc 文件）。用 `which -a sub-egress` 和 `sub-egress doctor` 核对入口唯一性。
 
 在独立的 PostgreSQL 18 开发库上运行仓库测试。执行 `bun run build:packages` 构建本机发行包，`bun scripts/check-cli.ts` 验证安装、切换、校验失败和回退，`bun run check:sqlite --with-cli` 验证无源码启动与跨发行包授权。发布清单和校验文件位于 dist/release。

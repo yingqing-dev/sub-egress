@@ -5,6 +5,8 @@ import {
   cpSync,
   lstatSync,
   readdirSync,
+  rmdirSync,
+  unlinkSync,
 } from "node:fs";
 import { join, resolve, dirname, basename } from "node:path";
 import { homedir } from "node:os";
@@ -33,34 +35,97 @@ const hashes = Object.fromEntries(
   Object.entries(files).map(([k, v]) => [k, hash(v)]),
 );
 const manifest = ".sub-egress.json";
-export function skill(action: string, directory?: string) {
+export const SKILL_TARGETS = ["agents", "claude", "codex", "agy"] as const;
+export type SkillTarget = (typeof SKILL_TARGETS)[number];
+export function skillTargetDir(target: SkillTarget, home = homedir()) {
+  switch (target) {
+    case "agents":
+      return join(home, ".agents", "skills", "sub-egress");
+    case "claude":
+      return join(home, ".claude", "skills", "sub-egress");
+    case "codex":
+      return join(home, ".codex", "skills", "sub-egress");
+    case "agy":
+      return join(home, ".gemini", "antigravity", "skills", "sub-egress");
+  }
+}
+export function skill(action: string, directory?: string, force = false) {
   if (action === "skill dump") return main;
-  const dir = resolve(
-    directory ?? join(homedir(), ".agents", "skills", "sub-egress"),
-  );
+  const dir = resolve(directory ?? skillTargetDir("agents"));
   if (
     dir === dirname(dir) ||
     dir === homedir() ||
-    (directory && dir === process.cwd() && action === "skill install")
+    (directory &&
+      dir === process.cwd() &&
+      ["skill install", "skill uninstall"].includes(action))
   )
     throw new Failure(2, "UNSAFE_PATH", "请选择独立的 Skill 子目录");
   const file = join(dir, manifest);
-  const present = existsSync(dir);
+  const present = !!lstatSync(dir, { throwIfNoEntry: false });
   if (present && !lstatSync(dir).isDirectory())
     throw new Failure(5, "UNSAFE_PATH", "Skill 目录必须是普通目录");
   const prev = regular(file)
     ? read<{ version: string; hashes: Record<string, string> }>(file)
     : null;
+  if (action === "skill uninstall") {
+    if (!present) {
+      return {
+        dir,
+        installed: false,
+        existed: false,
+        uninstalled: false,
+        removed: [] as string[],
+      };
+    }
+    if (!prev) {
+      throw new Failure(7, "SKILL_CONFLICT", "未受管目录，拒绝删除", { dir });
+    }
+    const removed: string[] = [];
+    for (const name of Object.keys(prev.hashes ?? {})) {
+      if (!/^(?:SKILL\.md|references\/[a-zA-Z0-9_-]+\.md)$/.test(name))
+        continue;
+      const target = join(dir, name);
+      if (regular(target)) {
+        unlinkSync(target);
+        removed.push(name);
+      }
+    }
+    if (regular(file)) {
+      unlinkSync(file);
+      removed.push(manifest);
+    }
+    const refs = join(dir, "references");
+    if (
+      existsSync(refs) &&
+      lstatSync(refs).isDirectory() &&
+      !readdirSync(refs).length
+    ) {
+      rmdirSync(refs);
+    }
+    const remaining = readdirSync(dir);
+    if (!remaining.length) rmdirSync(dir);
+    return {
+      dir,
+      installed: false,
+      existed: true,
+      uninstalled: true,
+      removed,
+      remaining,
+    };
+  }
   const conflicts: string[] = [];
   if (present && !prev && readdirSync(dir).length) conflicts.push("未受管目录");
   const refs = join(dir, "references");
-  if (existsSync(refs) && !lstatSync(refs).isDirectory())
+  if (
+    lstatSync(refs, { throwIfNoEntry: false }) &&
+    !lstatSync(refs).isDirectory()
+  )
     conflicts.push("references");
   if (!conflicts.length)
     for (const name of Object.keys(files)) {
       const target = join(dir, name);
       if (
-        existsSync(target) &&
+        lstatSync(target, { throwIfNoEntry: false }) &&
         (!regular(target) ||
           hash(readFileSync(target, "utf8")) !== prev?.hashes[name])
       )
@@ -80,14 +145,23 @@ export function skill(action: string, directory?: string) {
     bundled: version,
     conflicts,
   };
-  if (action === "skill status" || current) return status;
-  if (conflicts.length)
+  if (action === "skill status" || (action === "skill install" && current && !force))
+    return status;
+  if (action === "skill install" && !force && conflicts.length)
     throw new Failure(
       7,
       "SKILL_CONFLICT",
       "本地文件有修改，可用 --dir 导出后比对",
       status,
     );
+  if (
+    action === "skill install" &&
+    force &&
+    present &&
+    !prev &&
+    readdirSync(dir).length
+  )
+    throw new Failure(7, "SKILL_CONFLICT", "未受管目录，拒绝覆盖", status);
   ensureDir(dirname(dir));
   const stage = join(
     dirname(dir),
@@ -111,6 +185,68 @@ export function skill(action: string, directory?: string) {
     installed: true,
     current: true,
     version,
+    conflicts: [],
     backup: present ? backup : undefined,
+  };
+}
+export function skillForOptions(
+  action: string,
+  options: {
+    dir?: string;
+    target?: SkillTarget[];
+    all?: boolean;
+    force?: boolean;
+  },
+) {
+  if (action === "skill dump") return skill(action);
+  if (action === "skill status" && options.all)
+    throw new Failure(
+      2,
+      "USAGE",
+      "skill status 默认检查全部 4 个内置目标，不支持 --all",
+    );
+  if (action === "skill uninstall" && options.all)
+    throw new Failure(
+      2,
+      "USAGE",
+      "skill uninstall 不支持 --all，请指定 --target 或 --dir",
+    );
+  if (action === "skill uninstall" && options.force)
+    throw new Failure(2, "USAGE", "skill uninstall 不支持 --force");
+  if (action === "skill install" && options.all && !options.force)
+    throw new Failure(
+      2,
+      "USAGE",
+      "skill install --all 需要显式传入 --force：请运行 sub-egress skill install --all --force",
+    );
+  const chosen = [
+    options.dir ? 1 : 0,
+    options.target ? 1 : 0,
+    options.all ? 1 : 0,
+  ].reduce((a, b) => a + b, 0);
+  if (chosen > 1)
+    throw new Failure(2, "USAGE", "--dir、--target 与 --all 互斥");
+  const force = action === "skill install" && !!options.force;
+  if (options.dir) return skill(action, options.dir, force);
+  if (action === "skill status" && !options.target) {
+    return {
+      targets: SKILL_TARGETS.map((target) => ({
+        target,
+        ...(skill(action, skillTargetDir(target), false) as object),
+      })),
+    };
+  }
+  const targets = options.all
+    ? [...SKILL_TARGETS]
+    : options.target
+      ? [...new Set(options.target)]
+      : (["agents"] as SkillTarget[]);
+  if (targets.length === 1)
+    return skill(action, skillTargetDir(targets[0]!), force);
+  return {
+    targets: targets.map((target) => ({
+      target,
+      ...(skill(action, skillTargetDir(target), force) as object),
+    })),
   };
 }

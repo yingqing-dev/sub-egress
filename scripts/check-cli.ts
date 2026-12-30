@@ -50,10 +50,10 @@ function install(...args: string[]) {
 }
 function verify(edition: string) {
   assert.equal(JSON.parse(run([target, "version"])).data.edition, edition);
-  assert.ok(
-    JSON.parse(run([target, "skill", "status"])).data.dir.startsWith(home),
-  );
-  assert.equal(JSON.parse(run([target, "skill", "status"])).data.current, true);
+  const skillStatus = JSON.parse(run([target, "skill", "status"])).data;
+  const agents = skillStatus.targets.find((t: any) => t.target === "agents");
+  assert.ok(agents.dir.startsWith(home));
+  assert.equal(agents.current, true);
   assert.ok(run([target, "help", "nodes"]).includes("nodes ping"));
   assert.equal(existsSync(data), false);
 }

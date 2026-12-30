@@ -23,9 +23,9 @@ mkdir -p "$dest"
 dest="$(cd "$dest" && pwd -P)"
 target="$dest/sub-egress"
 backup="$target.previous"
-if [ -L "$target" ] || [ -L "$backup" ]; then echo "Refusing symlink target" >&2; exit 5; fi
-if [ -e "$target" ] && [ ! -f "$target" ]; then exit 5; fi
-if [ -e "$target" ] && [ -z "$edition" ] && ! "$rollback"; then
+if [ -L "$backup" ]; then echo "Refusing symlink backup" >&2; exit 5; fi
+if [ -e "$target" ] && [ ! -f "$target" ] && [ ! -L "$target" ]; then exit 5; fi
+if [ -f "$target" ] && [ ! -L "$target" ] && [ -z "$edition" ] && ! "$rollback"; then
   echo "Choose --edition cli or --edition full to replace $target" >&2
   exit 2
 fi
@@ -55,7 +55,7 @@ else
   info="$("$stage/new" version)"
   [[ "$info" == *"\"edition\":\"$edition\""* && "$info" == *"\"version\":\"$version\""* ]] || exit 5
 fi
-if [ -f "$target" ]; then
+if [ -f "$target" ] && [ ! -L "$target" ]; then
   if [ "$edition" = cli ]; then echo "Replacing $target with the CLI edition removes its local server entry point." >&2; fi
   if [ -d /proc/self ]; then
     for executable in /proc/[0-9]*/exe; do
@@ -71,6 +71,11 @@ if [ -f "$target" ]; then
   mv -f "$stage/old" "$backup"
 fi
 mv -f "$stage/new" "$target"
+legacy_bun_bin="${HOME}/.bun/bin/sub-egress"
+if [ "$legacy_bun_bin" != "$target" ] && { [ -L "$legacy_bun_bin" ] || [ -f "$legacy_bun_bin" ]; }; then
+  rm -f "$legacy_bun_bin"
+  echo "Removed stale entry $legacy_bun_bin" >&2
+fi
 if ! "$rollback"; then
   if ! "$target" version || ! "$target" skill install; then
     mv "$target" "$stage/new"
@@ -79,6 +84,11 @@ if ! "$rollback"; then
   fi
 fi
 echo "Installed $target"
-if command -v sub-egress >/dev/null && [ "$(command -v sub-egress)" != "$target" ]; then
-  echo "PATH currently resolves to $(command -v sub-egress)" >&2
+found_paths="$(which -a sub-egress 2>/dev/null || true)"
+found_count="$(printf '%s\n' "$found_paths" | sed '/^$/d' | wc -l | tr -d ' ')"
+if [ "$found_count" -gt 1 ]; then
+  echo "WARNING: multiple sub-egress entries found in PATH:" >&2
+  printf '%s\n' "$found_paths" >&2
+elif [ "$found_count" -eq 1 ] && [ "$found_paths" != "$target" ]; then
+  echo "WARNING: PATH currently resolves to $found_paths instead of $target" >&2
 fi
