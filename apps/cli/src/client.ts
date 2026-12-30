@@ -128,7 +128,11 @@ export function client(credentials: Credentials) {
             failure.data,
           );
       }
-      if (status === 409 && path.startsWith("sources/probe?"))
+      if (
+        status === 409 &&
+        (path.startsWith("sources/probe?") ||
+          (method === "PUT" && path.startsWith("sources/")))
+      )
         throw new Failure(7, "REVISION_CONFLICT", "来源已更新，请重新查询");
       if (status === 409)
         throw new Failure(

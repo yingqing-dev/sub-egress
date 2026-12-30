@@ -111,3 +111,16 @@ GitHub Actions 使用 Ubuntu。先执行 `bun run build`，再执行 `bun script
 只有个人源所有者和共享源管理员可以预检或查询记录。共享订阅者仍可查看基础详情。诊断中的 linkIndex 和 redirectIndex 从 0 开始，durationMs 为毫秒。先看直连，再看代理。INVALID_PROXY 时检查 SUBSCRIPTION_SYNC_PROXY 的变量展开、协议、主机和端口。HTTP_STATUS 时检查状态码，PARSE_FAILED 时检查格式。使用已有 HTTPS 下载限制，不能通过诊断请求指定代理。
 
 API 通过 capabilities 的 sources history 和 sources probe 协商。GET /api/sources/:id/diagnostics 接受 requestId、limit、offset。POST /api/sources/:id?requestId=UUID 返回 record，按账号、来源和请求 ID 去重。POST /api/sources/probe?diagnostics=1 返回 attempts。未传新参数的旧调用继续使用原响应。
+
+## 来源下载策略
+
+执行 `sub-egress sources set-mode 3 proxy-first` 修改一个远程来源。使用 `sub-egress sources show 3` 查看 downloadMode，使用 `sub-egress sources probe 3 --human` 验证尝试顺序。修改策略不下载订阅，不改变设备分流。个人源由所有者管理，共享源由管理员管理。API 使用 PUT /api/sources/:id，并同时提交 downloadMode 和当前 revision。
+
+| 值 | 下载行为 |
+|---|---|
+| direct-first | 默认直连，连接故障时尝试已配置的代理 |
+| proxy-first | 优先走服务器代理，代理缺失、无效或连接故障时尝试直连 |
+| proxy-only | 只走代理，代理不可用时失败并保留已有节点 |
+| direct-only | 只允许直连 |
+
+代理使用服务器的 SUBSCRIPTION_SYNC_PROXY。四种模式都保留服务器 DNS 和地址安全检查，证书错误、上游 HTTP 拒绝和解析错误不会切换线路。SOCKS5 静态条目无需下载。

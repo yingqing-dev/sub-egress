@@ -17,6 +17,8 @@ import {
 } from "@lucide/vue";
 import { z } from "zod";
 import {
+  downloadMode,
+  type DownloadMode,
   sourceFormat,
   sourceLink,
   type SourceLink,
@@ -35,6 +37,13 @@ const editing = ref<Source>(),
   show = ref(false),
   confirm = ref(false),
   pending = ref("");
+const modeLabels: Record<DownloadMode, string> = {
+  "direct-first": "直连优先",
+  "proxy-first": "代理优先",
+  "proxy-only": "仅代理",
+  "direct-only": "仅直连",
+};
+const mode = ref<DownloadMode>("direct-first");
 const name = ref(""),
   links = ref<(SourceLink & { index?: number; key: number })[]>([]),
   premium = ref(false),
@@ -185,6 +194,7 @@ function edit(source?: Source) {
       key: ++linkKey,
     })) ?? [];
   if (!links.value.length) addLink();
+  mode.value = source?.downloadMode ?? "direct-first";
   premium.value = source?.premium ?? false;
   limited.value = !!source?.grants;
   grants.value = [...(source?.grants ?? [])];
@@ -239,6 +249,7 @@ async function preview() {
       .parse(
         await request("sources/probe", "POST", {
           links: submitted,
+          downloadMode: mode.value,
           id: editing.value?.id,
           revision: editing.value?.revision,
         }),
@@ -314,6 +325,7 @@ function submit() {
     {
       name: label,
       premium: premium.value,
+      downloadMode: mode.value,
       shared: source ? undefined : props.shared,
       revision: source?.revision,
       links: unchanged ? undefined : addresses.value,
@@ -463,6 +475,9 @@ function remove() {
             <div class="sourceIdentity">
               <div class="sourceNameLine">
                 <h3>{{ source.name }}</h3>
+                <span v-if="source.remote" class="badge">{{
+                  modeLabels[source.downloadMode]
+                }}</span>
                 <span v-if="source.premium" class="badge purple">高级</span>
                 <span v-else class="badge">标准</span>
               </div>
@@ -633,6 +648,27 @@ function remove() {
             autocomplete="off"
           />
         </label>
+        <div
+          v-if="links.some((link) => link.format !== 'socks5')"
+          class="field"
+        >
+          <span>订阅下载策略</span>
+          <FieldSelect
+            v-model="mode"
+            label="订阅下载策略"
+            :options="downloadMode.options"
+            :labels="modeLabels"
+          />
+          <small>{{
+            mode === "proxy-first"
+              ? "代理连接失败时会尝试直连。"
+              : mode === "direct-first"
+                ? "直连失败时会尝试服务器配置的代理。"
+                : mode === "proxy-only"
+                  ? "代理不可用时保留原有节点，不尝试直连。"
+                  : "只使用服务器直连，不经过代理。"
+          }}</small>
+        </div>
         <div class="sourceLinks">
           <div class="linkHeader">
             <strong>订阅地址</strong>
@@ -1148,7 +1184,10 @@ function remove() {
 }
 .sourceCard {
   display: grid;
-  grid-template-columns: minmax(250px, 1.5fr) minmax(150px, 1fr) minmax(150px, 1fr) auto;
+  grid-template-columns: minmax(250px, 1.5fr) minmax(150px, 1fr) minmax(
+      150px,
+      1fr
+    ) auto;
   align-items: center;
   column-gap: 24px;
   row-gap: 0;

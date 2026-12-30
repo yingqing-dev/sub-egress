@@ -3,6 +3,7 @@ import {
   type SyncAttempt,
   type SyncRecord,
   newSource,
+  downloadMode,
   sourceFormat,
   sourceLink,
   sourceLinks,
@@ -86,7 +87,12 @@ export async function executeRefresh(
     return (await history(db, source.id, actor, requestId)).items[0];
   let saving = false;
   try {
-    const result = await loader(source.urls, undefined, r.attempts);
+    const result = await loader(
+      source.urls,
+      undefined,
+      r.attempts,
+      source.downloadMode,
+    );
     const previous = new Map(
       source.proxies.map((proxy) => [
         JSON.stringify([proxy.type, proxy.original_name ?? proxy.name]),
@@ -259,6 +265,7 @@ export function resources(app: Service, db: DB) {
     const input = z
       .strictObject({
         links: linkEdits,
+        downloadMode: downloadMode.optional(),
         id: z.number().int().positive().optional(),
         revision: z.number().int().optional(),
       })
@@ -284,7 +291,12 @@ export function resources(app: Service, db: DB) {
       start = Date.now(),
       detail = context.req.query("diagnostics") === "1";
     try {
-      const data = await load(resolved.data, undefined, attempts);
+      const data = await load(
+        resolved.data,
+        undefined,
+        attempts,
+        input.data.downloadMode ?? source?.downloadMode,
+      );
       return context.json({
         ...(detail ? { attempts, durationMs: Date.now() - start } : {}),
         count: data.proxies.length,
@@ -308,13 +320,14 @@ export function resources(app: Service, db: DB) {
     if (shared && me.role !== "admin") return context.text("无权限", 403);
     let data;
     try {
-      data = await load(links);
+      data = await load(links, undefined, [], parsed.data.downloadMode);
     } catch (error) {
       return context.text(sourceFailure(error), 400);
     }
     await addFeed(db, {
       name,
       premium,
+      downloadMode: parsed.data.downloadMode,
       owner: shared ? null : me.id,
       grants: shared ? grants : null,
       ...data,
@@ -403,7 +416,10 @@ export function resources(app: Service, db: DB) {
         .safeParse(await body(context));
       if (!input.success) return context.text("设置格式错误", 400);
       const { links, revision, grants, ...fields } = input.data;
-      if ((links || revision !== undefined) && revision !== source.revision)
+      if (
+        (links || fields.downloadMode || revision !== undefined) &&
+        revision !== source.revision
+      )
         return context.text("订阅源已更新，请刷新", 409);
       changes = { ...fields, grants: source.owner === null ? grants : null };
       if (links) {
@@ -411,7 +427,16 @@ export function resources(app: Service, db: DB) {
         if (!resolved.success)
           return context.text("链接无效或重复，请检查所选格式", 400);
         try {
-          Object.assign(changes, await load(resolved.data), { latency: {} });
+          Object.assign(
+            changes,
+            await load(
+              resolved.data,
+              undefined,
+              [],
+              fields.downloadMode ?? source.downloadMode,
+            ),
+            { latency: {} },
+          );
         } catch {
           return context.text("配置无效，已保留原有节点", 400);
         }

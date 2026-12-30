@@ -3,7 +3,12 @@ import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import type { Workspace, ProxyConfig, SourceLink } from "@egress/contracts";
+import type {
+  DownloadMode,
+  Workspace,
+  ProxyConfig,
+  SourceLink,
+} from "@egress/contracts";
 
 const primary = () => integer().primaryKey({ autoIncrement: true });
 const date = () => integer({ mode: "timestamp_ms" });
@@ -51,6 +56,10 @@ export const feeds = sqliteTable("feeds", {
   removed: date(),
   status: text().notNull().default("local"),
   latency: json<Record<string, string>>().notNull().default({}),
+  downloadMode: text("download_mode")
+    .$type<DownloadMode>()
+    .notNull()
+    .default("direct-first"),
   revision: integer().notNull().default(0),
   quota: json<{ used: number; total: number; expire?: number }>(),
 });
@@ -123,6 +132,20 @@ export function openSQLite(path: string, create: boolean) {
             .run();
         })
         .immediate();
+    client
+      .transaction(() => {
+        if (
+          !client
+            .query(
+              "SELECT 1 FROM pragma_table_info('feeds') WHERE name='download_mode'",
+            )
+            .get()
+        )
+          client.exec(
+            "ALTER TABLE feeds ADD COLUMN download_mode TEXT NOT NULL DEFAULT 'direct-first'",
+          );
+      })
+      .immediate();
     client.exec(syncSchema);
     const initialized = () => {
       const state = client

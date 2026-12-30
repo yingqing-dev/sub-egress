@@ -15,7 +15,12 @@ import { eq, ne, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
 import * as lite from "./sqlite";
 export { openSQLite } from "./sqlite";
 import { randomBytes } from "node:crypto";
-import type { Workspace, ProxyConfig, SourceLink } from "@egress/contracts";
+import type {
+  DownloadMode,
+  Workspace,
+  ProxyConfig,
+  SourceLink,
+} from "@egress/contracts";
 const jsonb = customType<{ data: unknown }>({
   dataType: () => "jsonb",
   toDriver: (value) => sql`${JSON.stringify(value)}::text::jsonb`,
@@ -59,6 +64,10 @@ export const feeds = pgTable("feeds", {
   removed: timestamp({ mode: "date" }),
   status: text().notNull().default("local"),
   latency: jsonb().$type<Record<string, string>>().notNull().default({}),
+  downloadMode: text("download_mode")
+    .$type<DownloadMode>()
+    .notNull()
+    .default("direct-first"),
   revision: integer().default(0).notNull(),
   quota: jsonb().$type<{ used: number; total: number; expire?: number }>(),
 });
@@ -92,6 +101,7 @@ const schema = `
  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS password text, ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT 'system';
  CREATE TABLE IF NOT EXISTS credentials(id serial PRIMARY KEY,owner integer NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,kind text NOT NULL,key text NOT NULL UNIQUE,name text NOT NULL,secret text,counter int NOT NULL DEFAULT 0,expires timestamp,used timestamp,created timestamp NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS credentials_owner ON credentials(owner,kind);
+ ALTER TABLE feeds ADD COLUMN IF NOT EXISTS download_mode text NOT NULL DEFAULT 'direct-first';
  ALTER TABLE feeds ADD COLUMN IF NOT EXISTS urls jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS checked timestamp, ADD COLUMN IF NOT EXISTS removed timestamp, ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'local', ADD COLUMN IF NOT EXISTS latency jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
  UPDATE feeds SET urls = (
    SELECT jsonb_agg(jsonb_build_object('url', value, 'format', 'auto') ORDER BY ordinality)

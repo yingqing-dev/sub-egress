@@ -8,7 +8,7 @@ import {
 import { join } from "node:path";
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
-import type { Workspace } from "@egress/contracts";
+import { downloadMode, type Workspace } from "@egress/contracts";
 import { connect, logout, profileName, type RequestApi } from "./client";
 import { Failure, integer, usage, type parse } from "./commands";
 import { base, privateDirectory, read, save, regular } from "./files";
@@ -87,6 +87,7 @@ function sourceInfo(s: Workspace["sources"][number]) {
     status,
     remote,
     revision,
+    downloadMode: s.downloadMode,
   };
 }
 function nodeInfo(w: Workspace, n: Workspace["nodes"][number]) {
@@ -301,6 +302,7 @@ export async function online(input: Input) {
   if (name === "sources list")
     return paginate(w.sources.map(sourceInfo), options);
   if (
+    name === "sources set-mode" ||
     name === "sources show" ||
     name === "sources refresh" ||
     name === "sources probe"
@@ -308,6 +310,28 @@ export async function online(input: Input) {
     const id = integer(value, 1);
     const s = w.sources.find((x) => x.id === id);
     if (!s) usage("找不到指定来源");
+    if (name === "sources set-mode") {
+      const mode = downloadMode.safeParse(input.mode);
+      if (!mode.success)
+        usage("请指定 direct-first、proxy-first、proxy-only 或 direct-only");
+      if (!s.remote) usage("仅远程来源支持下载策略");
+      if (s.downloadMode === mode.data)
+        return { ...sourceInfo(s), changed: false };
+      await request("sources/" + id, "PUT", {
+        downloadMode: mode.data,
+        revision: s.revision,
+      });
+      const latest = (
+        await request<Workspace>("workspace").catch(() => null)
+      )?.sources.find((x) => x.id === id);
+      if (
+        !latest ||
+        latest.downloadMode !== mode.data ||
+        latest.revision <= s.revision
+      )
+        throw new Failure(8, "UNCERTAIN", "请重新查询来源下载策略");
+      return { ...sourceInfo(latest), changed: true };
+    }
     const modern = account.operations.includes("sources history");
     if (name === "sources show") {
       const details = modern

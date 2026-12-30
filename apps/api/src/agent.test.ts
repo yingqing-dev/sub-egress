@@ -233,12 +233,18 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     expect((await run("status")).data.role).toBe("admin");
     await run("rules check example.org");
     await run("sources list");
+    const modeResult = await run("sources set-mode 1 proxy-first");
+    expect(modeResult.data.downloadMode).toBe("proxy-first");
+    expect((await run("sources set-mode 1 proxy-first")).data.changed).toBe(
+      false,
+    );
     expect((await run("sources show 1 --human")).data.usage.expires).toBe(
       "未知",
     );
     expect((await run("sources history 1")).data.total).toBe(0);
-    expect((await run("sources refresh 1")).data.revision).toBe(1);
+    expect((await run("sources refresh 1")).data.revision).toBe(2);
     expect(refreshCount).toBe(1);
+    await run("sources set-mode 1 invalid", 2);
     legacy = true;
     expect((await run("status")).data.protocol).toBe(0);
     await run("sources refresh 1", 6);
@@ -350,15 +356,28 @@ for (const engine of ["SQLite", "PG"])
             body: JSON.stringify(body),
           });
         const diag = id + "/diagnostics";
+        expect(source?.downloadMode).toBe("direct-first");
+        const mode = { downloadMode: "proxy-first", revision: 0 };
+        expect((await call(String(id), "PUT", mode, member)).status).toBe(403);
+        expect(
+          (await call(String(id), "PUT", { ...mode, downloadMode: "invalid" }))
+            .status,
+        ).toBe(400);
+        expect((await call(String(id), "PUT", mode)).status).toBe(200);
+        expect((await call(String(id), "PUT", mode)).status).toBe(409);
+        expect((await currentFeeds(store.db, id))[0]?.downloadMode).toBe(
+          "proxy-first",
+        );
         expect((await call(diag, "GET", undefined, member)).status).toBe(403);
         const probe = await call("probe?diagnostics=1", "POST", {
           id,
-          revision: 0,
+          revision: 1,
           links: [{ index: 0, format: "auto" }],
         });
         expect(probe.status).toBe(400);
         const content = await probe.text();
         expect(content).toContain("ADDRESS_BLOCKED");
+        expect(JSON.parse(content).attempts[0].route).toBe("proxy");
         expect(content).not.toContain("private-secret");
         expect((await currentFeeds(store.db, id))[0]?.checked).toBeNull();
         expect((await (await call(diag)).json()).total).toBe(0);
@@ -366,6 +385,7 @@ for (const engine of ["SQLite", "PG"])
           (await call(id + "?requestId=" + key, "POST")).json();
         const first = await submit();
         expect(first.record.status).toBe("failed");
+        expect(first.record.attempts[0].route).toBe("proxy");
         expect(await submit()).toEqual(first);
         expect(
           (await (await call(diag + "?requestId=" + key)).json()).items,

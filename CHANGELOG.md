@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-30
+
+- 每个远程订阅源可选择直连优先、代理优先、仅代理或仅直连。预检、手动、批量与定时刷新统一使用该策略，重定向保留策略。
+- 工作台新增下载策略选择器，CLI 新增 `sources set-mode ID proxy-first`，列表和详情均显示下载策略。同步更新随包 Skill。
+- PostgreSQL 和 SQLite 增量添加下载策略字段，旧来源保持直连优先。升级前请备份数据。
+
 ## [2.5.0] - 2026-12-30
 
 - CLI 来源详情展示订阅格式、流量、到期时间与缓存状态。新增 `sources probe` 无写入预检、`sources history` 历史查询，更新随包 Skill。

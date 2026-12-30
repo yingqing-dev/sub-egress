@@ -6,6 +6,7 @@ import {
   sourceLinks,
   type SourceLink,
   type SyncAttempt,
+  type DownloadMode,
   type ProxyConfig,
 } from "@egress/contracts";
 import { parseSource } from "@egress/parsers";
@@ -45,8 +46,11 @@ export async function download(
   redirects = 0,
   attempts: SyncAttempt[] = [],
   linkIndex = 0,
+  mode: DownloadMode = "direct-first",
 ): Promise<{ text: string; usage: string }> {
-  let route: SyncAttempt["route"] = "direct",
+  let route: SyncAttempt["route"] = mode.startsWith("proxy")
+      ? "proxy"
+      : "direct",
     start = Date.now();
   const log = (
     stage: SyncAttempt["stage"],
@@ -105,35 +109,47 @@ export async function download(
     else if (e.code) log("tcp", "CONNECT_FAILED");
     else log("unknown", "UNKNOWN");
   }
-  const response = await request().catch((error) => {
-    failure(error);
-    const proxy = process.env.SUBSCRIPTION_SYNC_PROXY;
-    if (
-      !proxy ||
-      ![
-        "ECONNRESET",
-        "ETIMEDOUT",
-        "ECONNREFUSED",
-        "ENETUNREACH",
-        "EHOSTUNREACH",
-        "ABORT_ERR",
-        "TimeoutError",
-        "ConnectionRefused",
-        "ConnectionClosed",
-      ].includes(error.name === "TimeoutError" ? error.name : error.code)
-    )
-      throw error;
-    route = "proxy";
+  const proxy = process.env.SUBSCRIPTION_SYNC_PROXY;
+  const first =
+    mode === "proxy-first" || mode === "proxy-only" ? "proxy" : "direct";
+  async function attempt(via: "direct" | "proxy"): Promise<Response> {
+    route = via;
     start = Date.now();
-    if (!validSyncProxy(proxy)) {
+    if (via === "proxy" && (!proxy || !validSyncProxy(proxy))) {
       log("proxy", "INVALID_PROXY");
-      throw Error();
+      if (mode === "proxy-first") return attempt("direct");
+      throw Error("INVALID_PROXY");
     }
-    return request(proxy).catch((e) => {
+    try {
+      return await request(via === "proxy" ? proxy : undefined);
+    } catch (error) {
+      const e: { name?: string; code?: string } =
+        error instanceof Error ? error : {};
       failure(e);
-      throw e;
-    });
-  });
+      // Only retry transport failures. Never change route on certificate or HTTP errors.
+      if (
+        via !== first ||
+        ![
+          "ECONNRESET",
+          "ETIMEDOUT",
+          "ECONNREFUSED",
+          "ENETUNREACH",
+          "EHOSTUNREACH",
+          "ABORT_ERR",
+          "TimeoutError",
+          "ConnectionRefused",
+          "ConnectionClosed",
+          "ENOTFOUND",
+          "EAI_AGAIN",
+        ].includes(e.name === "TimeoutError" ? e.name : (e.code ?? ""))
+      )
+        throw error;
+      if (mode === "proxy-first") return attempt("direct");
+      if (mode === "direct-first" && proxy) return attempt("proxy");
+      throw error;
+    }
+  }
+  const response = await attempt(first);
   if (response.status !== 200) {
     log("http", "HTTP_STATUS", response.status);
     await response.body?.cancel();
@@ -145,6 +161,7 @@ export async function download(
         redirects + 1,
         attempts,
         linkIndex,
+        mode,
       );
     throw Error();
   }
@@ -174,6 +191,7 @@ export async function load(
   links: SourceLink[],
   fetchSource = download,
   attempts: SyncAttempt[] = [],
+  mode: DownloadMode = "direct-first",
 ) {
   const urls = sourceLinks.parse(links);
   const nodes = new Map<string, ProxyConfig>();
@@ -185,7 +203,7 @@ export async function load(
     const { text, usage } =
       format === "socks5"
         ? { text: url, usage: "" }
-        : await fetchSource(url, format, 0, attempts, linkIndex);
+        : await fetchSource(url, format, 0, attempts, linkIndex, mode);
     const start = Date.now();
     try {
       for (const proxy of parseSource(text, format)) {

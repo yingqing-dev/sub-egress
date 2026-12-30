@@ -47,7 +47,15 @@ export const sourceLinks = z
   .refine(
     (links) => new Set(links.map((link) => link.url)).size === links.length,
   );
+export const downloadMode = z.enum([
+  "direct-first",
+  "proxy-first",
+  "proxy-only",
+  "direct-only",
+]);
+export type DownloadMode = z.infer<typeof downloadMode>;
 export const source = z.object({
+  downloadMode: downloadMode.default("direct-first"),
   id: z.number(),
   name: z.string(),
   shared: z.boolean(),
@@ -182,6 +190,7 @@ export const newMember = z.object({
   password: z.string().min(12).max(256).optional(),
 });
 export const newSource = z.object({
+  downloadMode: downloadMode.optional(),
   name: z.string().trim().min(1).max(64),
   shared: z.boolean(),
   premium: z.boolean(),

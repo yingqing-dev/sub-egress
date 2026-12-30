@@ -42,6 +42,11 @@ export const commands = {
   capabilities: command("session", "当前账号的可用操作"),
   "sources list": command("read", "列出可见来源"),
   "sources show": command("read", "查看单个来源", "ID"),
+  "sources set-mode": command(
+    "action",
+    "设置下载策略",
+    "ID direct-first|proxy-first|proxy-only|direct-only",
+  ),
   "sources probe": command("action", "预检已保存的来源，不保存结果", "ID"),
   "sources history": command(
     "read",

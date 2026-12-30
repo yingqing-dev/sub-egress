@@ -68,10 +68,11 @@ export function parse(args: string[]) {
     allowed.push("limit", "offset");
   if (
     Object.keys(options).some((k) => !allowed.includes(k)) ||
-    values.length !== Number(/^[A-Z]/.test(syntax))
+    values.length !==
+      (name === "sources set-mode" ? 2 : Number(/^[A-Z]/.test(syntax)))
   )
     usage(help(name));
-  return { name, options, value: values[0] ?? "" };
+  return { name, options, mode: values[1], value: values[0] ?? "" };
 }
 export function integer(
   value: string | undefined,

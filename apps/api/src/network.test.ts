@@ -196,3 +196,50 @@ it("多链接部分失败时标明失败链接，响应内容不进入诊断", a
   expect(attempts.at(-1)).toMatchObject({ linkIndex: 1, httpStatus: 403 });
   expect(JSON.stringify(attempts)).not.toContain("private-secret");
 });
+
+it("代理优先直接走代理，重定向仍保留策略，连接失败才回退", async () => {
+  process.env.SUBSCRIPTION_SYNC_PROXY = proxy;
+  using request = spyOn(globalThis, "fetch");
+  request
+    .mockResolvedValueOnce(Response.redirect(source + "/next"))
+    .mockRejectedValueOnce(Object.assign(Error(), { code: "ECONNREFUSED" }))
+    .mockResolvedValueOnce(new Response("ok"));
+  const attempts: import("@egress/contracts").SyncAttempt[] = [];
+  await download(source, "auto", 0, attempts, 0, "proxy-first");
+  expect(attempts.map((a) => a.route)).toEqual(["proxy", "proxy", "direct"]);
+  expect(
+    request.mock.calls.map((c) => !!(c[1] && "proxy" in c[1] && c[1].proxy)),
+  ).toEqual([true, true, false]);
+});
+it("仅代理无配置时不直连，仅直连不会使用代理", async () => {
+  using request = spyOn(globalThis, "fetch");
+  delete process.env.SUBSCRIPTION_SYNC_PROXY;
+  await expect(
+    download(source, "auto", 0, [], 0, "proxy-only"),
+  ).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(new Response("ok"));
+  await download(source, "auto", 0, [], 0, "proxy-first");
+  expect(request.mock.calls[0]?.[1]).toMatchObject({ proxy: false });
+  process.env.SUBSCRIPTION_SYNC_PROXY = proxy;
+  request.mockRejectedValue(Object.assign(Error(), { code: "ECONNRESET" }));
+  for (const mode of ["proxy-only", "direct-only"] as const)
+    await expect(download(source, "auto", 0, [], 0, mode)).rejects.toThrow();
+  expect(
+    request.mock.calls.map((c) => !!(c[1] && "proxy" in c[1] && c[1].proxy)),
+  ).toEqual([false, true, false]);
+});
+it("代理优先不因证书错误、HTTP 拒绝而直连", async () => {
+  process.env.SUBSCRIPTION_SYNC_PROXY = proxy;
+  using request = spyOn(globalThis, "fetch");
+  request
+    .mockRejectedValueOnce(Object.assign(Error(), { code: "CERT_HAS_EXPIRED" }))
+    .mockResolvedValueOnce(new Response("", { status: 403 }));
+  for (let i = 0; i < 2; i++)
+    await expect(
+      download(source, "auto", 0, [], 0, "proxy-first"),
+    ).rejects.toThrow();
+  expect(
+    request.mock.calls.map((c) => !!(c[1] && "proxy" in c[1] && c[1].proxy)),
+  ).toEqual([true, true]);
+});
