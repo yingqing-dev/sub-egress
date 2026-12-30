@@ -25,6 +25,12 @@ import {
 } from "@egress/database";
 import { body, type Service } from "./auth";
 import { load, measure } from "./network";
+import {
+  inspectHops,
+  needsHopInspect,
+  reuseHop,
+  type HopLocator,
+} from "./hop";
 
 const isRemote = (source: Feed) =>
   source.urls.some((link) => link.format !== "socks5");
@@ -71,6 +77,7 @@ export async function executeRefresh(
   trigger: SyncRecord["trigger"],
   requestId: string,
   loader = load,
+  locator?: HopLocator,
 ) {
   const r: SyncRecord = {
     requestId,
@@ -111,6 +118,10 @@ export async function executeRefresh(
         legacy_order: prior.legacy_order,
       });
     }
+    result.proxies = reuseHop(
+      await inspectHops(result.proxies, locator),
+      source.proxies,
+    );
     const changed =
       JSON.stringify(source.proxies) !== JSON.stringify(result.proxies);
     saving = true;
@@ -175,6 +186,22 @@ export async function ping(
   await changeFeed(db, source, {}, results);
   return results;
 }
+export async function inspectFeed(
+  db: DB,
+  source: Feed,
+  locator?: HopLocator,
+) {
+  const proxies = reuseHop(
+    await inspectHops(source.proxies, locator),
+    source.proxies,
+  );
+  if (JSON.stringify(proxies) === JSON.stringify(source.proxies)) return false;
+  const rows = await changeFeed(db, source, {
+    proxies,
+    revision: source.revision + 1,
+  });
+  return rows.length > 0;
+}
 export function scheduler(db: DB) {
   let running: Promise<void> | undefined,
     lastPing = Date.now();
@@ -192,6 +219,8 @@ export function scheduler(db: DB) {
           Date.now() - (source.checked?.getTime() ?? 0) >= sync * 60000
         )
           await refresh(db, source);
+        else if (needsHopInspect(source.proxies))
+          await inspectFeed(db, source);
         if (due) await ping(db, source);
       }
       if (due) lastPing = Date.now();
@@ -199,6 +228,14 @@ export function scheduler(db: DB) {
       console.warn("后台任务失败，下一周期重试");
     }
   }
+  void (async () => {
+    try {
+      for (const source of await currentFeeds(db))
+        if (needsHopInspect(source.proxies)) await inspectFeed(db, source);
+    } catch {
+      console.warn("入口探测失败，下一周期重试");
+    }
+  })();
   const timer = setInterval(() => {
     running ??= tick().finally(() => {
       running = undefined;
@@ -331,6 +368,7 @@ export function resources(app: Service, db: DB) {
       owner: shared ? null : me.id,
       grants: shared ? grants : null,
       ...data,
+      proxies: await inspectHops(data.proxies),
     });
     return context.json({ ok: true });
   });
@@ -427,16 +465,16 @@ export function resources(app: Service, db: DB) {
         if (!resolved.success)
           return context.text("链接无效或重复，请检查所选格式", 400);
         try {
-          Object.assign(
-            changes,
-            await load(
-              resolved.data,
-              undefined,
-              [],
-              fields.downloadMode ?? source.downloadMode,
-            ),
-            { latency: {} },
+          const loaded = await load(
+            resolved.data,
+            undefined,
+            [],
+            fields.downloadMode ?? source.downloadMode,
           );
+          Object.assign(changes, loaded, {
+            proxies: await inspectHops(loaded.proxies),
+            latency: {},
+          });
         } catch {
           return context.text("配置无效，已保留原有节点", 400);
         }

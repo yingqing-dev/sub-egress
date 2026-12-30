@@ -10,12 +10,15 @@ import {
   DYNAMIC_PREMIUM_GROUP,
   MANUAL_GROUP,
   PREMIUM_GROUP,
+  HOP_PREFIX,
   RELAY_GROUP,
   RELAY_PREFIX,
   extractDynamicGroups,
   extractRegionSelectors,
   extractRelayGroup,
   extractSourceGroups,
+  extractSourceSelectors,
+  sourceGroupsEnabled,
   isCleanTcpNode,
   resolveRouteCandidates,
   uniqueStrings,
@@ -24,6 +27,13 @@ import {
 } from "./groups";
 import { buildSing } from "./sing";
 export { compile, RULES };
+export { HOP_PREFIX, sourceGroupsEnabled };
+export function displayProxyName(proxy: { name?: unknown; hop?: unknown }) {
+  const name = String(proxy.name ?? "");
+  return proxy.hop === "relay" && !name.startsWith(HOP_PREFIX)
+    ? HOP_PREFIX + name
+    : name;
+}
 
 type Options = NonNullable<ReturnType<typeof subscriptionOptions>>;
 type Entry = {
@@ -140,6 +150,7 @@ export function build(
   inspect?: (
     groups: { name: string; type: string; proxies: string[] }[],
   ) => void,
+  sourceGroups = true,
 ) {
   const stash = options.client === "stash";
   const mainName = "[" + port + "] 主出站",
@@ -195,8 +206,9 @@ export function build(
 
   for (const entry of entries) {
     const proxy = { ...entry.config };
+    proxy.name = displayProxyName(proxy);
     const scoped = String(entry.sourceId ?? entry.source ?? "") + ":";
-    const original = String(proxy.original_name ?? proxy.name);
+    const original = String(proxy.original_name ?? entry.config.name);
     const country = String(proxy.country_code ?? "").toUpperCase();
     const manual = Boolean(entry.config.manual_only);
     const dialerOnly =
@@ -255,6 +267,9 @@ export function build(
       "is_residential",
       "display_name",
       "country_flag",
+      "hop",
+      "entry_country",
+      "hop_checked",
     ])
       delete proxy[key];
     proxies.push(proxy);
@@ -330,7 +345,8 @@ export function build(
     .filter((node) => node.manual && !node.dialer)
     .map((node) => node.name);
   const dynamic = extractDynamicGroups(runtime);
-  const sources = extractSourceGroups(runtime);
+  const sources = sourceGroups ? extractSourceGroups(runtime) : [];
+  const sourceSelectors = extractSourceSelectors(sources);
   const regional = extractRegionSelectors(dynamic, regions);
   const relayGroup = extractRelayGroup(proxies, runtime);
   const relayNames: string[] = [];
@@ -376,10 +392,12 @@ export function build(
   const premiumDynamic = dynamic
     .filter((group) => group.premium)
     .map((group) => group.name);
-  const standardSources = sources
+  const standardSources = sourceSelectors.map((group) => group.name);
+  const premiumSources: string[] = [];
+  const standardSourceAutos = sources
     .filter((group) => !group.premium)
     .map((group) => group.name);
-  const premiumSources = sources
+  const premiumSourceAutos = sources
     .filter((group) => group.premium)
     .map((group) => group.name);
   const regionNames = regional.map((group) => group.name);
@@ -390,11 +408,13 @@ export function build(
           ? [DYNAMIC_GLOBAL_GROUP]
           : []),
         ...standardSources,
+        ...standardSourceAutos,
         ...regionNames,
         ...standardDynamic,
         ...standard,
         ...premiumDynamic,
         ...premiumSources,
+        ...premiumSourceAutos,
         ...premium,
       ])
     : uniqueStrings([
@@ -402,6 +422,7 @@ export function build(
           ? [DYNAMIC_PREMIUM_GROUP]
           : []),
         ...premiumSources,
+        ...premiumSourceAutos,
         ...premiumDynamic,
         ...premium,
       ]);
@@ -414,6 +435,7 @@ export function build(
     ? uniqueStrings([
         ...premiumDynamic,
         ...premiumSources,
+        ...premiumSourceAutos,
         ...premium,
         mainName,
       ])
@@ -421,6 +443,7 @@ export function build(
         mainName,
         ...standardDynamic,
         ...standardSources,
+        ...standardSourceAutos,
         ...standard,
       ]);
   const premiumGroup: ProxyGroup = {
@@ -438,10 +461,16 @@ export function build(
             ]
           : []),
         ...standardSources,
+        ...standardSourceAutos,
         ...standardDynamic,
         ...standard,
       ])
-    : uniqueStrings([...premiumSources, ...premiumDynamic, ...premium]);
+    : uniqueStrings([
+        ...premiumSources,
+        ...premiumSourceAutos,
+        ...premiumDynamic,
+        ...premium,
+      ]);
   const terminalGroup: ProxyGroup = {
     name: terminalName,
     type: "select",
@@ -457,6 +486,7 @@ export function build(
       ...regionNames,
       ...standardDynamic,
       ...standardSources,
+      ...standardSourceAutos,
       "DIRECT",
     ]),
   };
@@ -476,8 +506,10 @@ export function build(
     ...regionNames,
     ...standardDynamic,
     ...standardSources,
+    ...standardSourceAutos,
     ...premiumDynamic,
     ...premiumSources,
+    ...premiumSourceAutos,
     ...(manual.length ? [MANUAL_GROUP] : []),
   ]);
   const covered = new Set(
@@ -534,6 +566,7 @@ export function build(
     ...(includeManual ? [manualGroup] : []),
     ...routeSelectors,
     ...regional,
+    ...sourceSelectors,
     ...sources,
     ...dynamic,
     ...(relayGroup && jpRelayNames.length ? [relayGroup] : []),

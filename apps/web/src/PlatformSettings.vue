@@ -32,6 +32,7 @@ const config = ref({
   syncMinutes: source.syncMinutes ?? 120,
   pingMinutes: source.pingMinutes ?? 5,
   regions: source.regions ?? "JP",
+  sourceGroups: source.sourceGroups ?? true,
 });
 const rules = ref<Rule[]>(cloneValue(source.rules));
 const feedback = ref<{ kind: "success" | "error"; text: string }>();
@@ -218,6 +219,23 @@ async function submit() {
             config.registration ? "开放" : "关闭"
           }}</span>
           <SwitchRoot aria-label="开放自助注册" v-model="config.registration"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>生成供应商分组</strong>
+            <small
+              >开启后为每个供应商生成自动测速组和手工选择组；账号可单独覆盖。当前{{
+                config.sourceGroups ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.sourceGroups ? 'green' : ''">{{
+            config.sourceGroups ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot aria-label="生成供应商分组" v-model="config.sourceGroups"
             ><SwitchThumb
           /></SwitchRoot>
         </div>

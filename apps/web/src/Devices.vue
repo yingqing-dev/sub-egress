@@ -20,10 +20,43 @@ import {
 import QRCode from "qrcode";
 import { z } from "zod";
 import type { Workspace } from "@egress/contracts";
+import { useQueryClient } from "@tanstack/vue-query";
 import { request } from "./state";
 
 const props = defineProps<{ model: Workspace }>();
 const route = useRoute();
+const queryClient = useQueryClient();
+const sourceGroupsBusy = ref(false);
+const sourceGroupsEffective = computed(
+  () =>
+    props.model.settings.sourceGroups ??
+    props.model.platform.sourceGroups ??
+    true,
+);
+async function setSourceGroups(mode: "enable" | "disable" | "inherit") {
+  sourceGroupsBusy.value = true;
+  try {
+    const next = { ...props.model.settings };
+    if (mode === "inherit") delete next.sourceGroups;
+    else next.sourceGroups = mode === "enable";
+    await request("settings", "PUT", next);
+    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
+    message(
+      mode === "inherit"
+        ? "供应商分组已改为跟随平台。"
+        : mode === "enable"
+          ? "当前账号已开启供应商分组。"
+          : "当前账号已关闭供应商分组。",
+    );
+  } catch (error) {
+    message(
+      error instanceof Error ? error.message : "供应商分组设置失败",
+      "error",
+    );
+  } finally {
+    sourceGroupsBusy.value = false;
+  }
+}
 const clients = [
   {
     id: "clash",
@@ -375,6 +408,42 @@ async function toggleFullUrl() {
           <p v-if="!model.nodes.length" class="notice info">
             尚无可用节点。<RouterLink to="/sources">管理订阅源 →</RouterLink>
           </p>
+          <div class="field">
+            <span>当前账号供应商分组</span>
+            <small class="hint"
+              >{{
+                model.settings.sourceGroups === undefined
+                  ? "跟随平台"
+                  : "已单独设置"
+              }}，当前{{ sourceGroupsEffective ? "开启" : "关闭" }}。关闭后订阅不再生成供应商自动组和手工组。</small
+            >
+            <div class="clientGrid">
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="sourceGroupsBusy"
+                @click="setSourceGroups('enable')"
+              >
+                开启
+              </button>
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="sourceGroupsBusy"
+                @click="setSourceGroups('disable')"
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="sourceGroupsBusy"
+                @click="setSourceGroups('inherit')"
+              >
+                跟随平台
+              </button>
+            </div>
+          </div>
           <fieldset class="clientPicker">
             <legend>客户端</legend>
             <div class="clientGrid">

@@ -48,12 +48,13 @@ sub-egress capabilities --profile work
 |---|---|---|
 | 查询来源 | `sources list`、`sources show 3` | 查看 subscribed、enabled、checked、revision、count |
 | 刷新指定来源 | `sources refresh 3` | 仅远程来源可刷新，按账号归属和角色授权 |
-| 查询台区节点 | `nodes list --region TW --limit 50 --offset 0` | 结合 total 翻页，记录 feed、index 和 revision |
+| 查询台区节点 | `nodes list --region TW --limit 50 --offset 0` | 结合 total 翻页，记录 feed、index 和 revision。`hop=relay` 的显示名带 `↪ `，地区仍按名称 |
 | 指定测活 | `nodes ping --feed 3 --index 0 --revision 2` | 版本来自上次列表，变化时重新选择。延迟为服务端探测结果 |
 | 查看分流 | `groups list`、`rules list`、`rules check example.org` | 核对规则来源、目标及回退提示。实际设备出口还受客户端选择影响 |
 | 检查地区 | `regions list` | enabled 属于平台，count 属于当前账号 |
 | 修改地区 | `regions enable TW`、`regions disable TW` | 管理员先预览，再执行 nextCommand |
 | 查看生成结果 | `subscription inspect --target flclash` | 支持 clash、flclash、stash、sing-box，base64 返回 supportsGroups=false |
+| 供应商分组 | `providers list`、`providers account disable` | 平台开关用 `providers enable/disable`。账号 `inherit` 跟随平台 |
 
 表中命令均以 `sub-egress` 开头。列表默认每页 50 条，最大 500 条。离线帮助用 `sub-egress help` 或 `sub-egress help regions enable`。
 

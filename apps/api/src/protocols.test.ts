@@ -185,6 +185,136 @@ it("Sing-box 过滤 xhttp 并保留 Reality 指纹", () => {
   expect(payload.outbounds.at(-1).tls.utls.fingerprint).toBe("chrome");
 });
 
+it("供应商组包含自动测速和手工选择，关闭后不再生成", () => {
+  const nodes = [
+    { ...base, type: "ss", name: "[SD] JP-01", country_code: "JP" },
+    { ...base, type: "ss", name: "[MY] TW-01", country_code: "TW" },
+  ];
+  const enabled = parse(render(nodes, "clash"));
+  const manual = enabled["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[供应商·SD] 🌐 SD 节点",
+  );
+  const auto = enabled["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[源·SD] 🌐 供应商 SD 专区",
+  );
+  expect(auto.type).toBe("url-test");
+  expect(manual.type).toBe("select");
+  expect(manual.proxies[0]).toBe("[源·SD] 🌐 供应商 SD 专区");
+  const disabled = parse(
+    build(
+      nodes.map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [],
+      "",
+      7898,
+      "JP",
+      undefined,
+      false,
+    ).body,
+  );
+  expect(
+    disabled["proxy-groups"].some((g: { name: string }) =>
+      /供应商|源·/.test(g.name),
+    ),
+  ).toBe(false);
+  const google = enabled["proxy-groups"].find(
+    (g: { name: string }) => g.name === "03 谷歌 AI",
+  );
+  expect(google).toBeUndefined();
+  const business = build(
+    nodes.map((config) => ({ config, premium: false })),
+    subscriptionOptions({ target: "clash" }, "", "clash")!,
+    [],
+    7897,
+    [
+      {
+        name: "03 谷歌 AI",
+        enabled: true,
+        default_target: "[地区·日区] 🇯🇵 日本节点",
+        domains: [],
+        exact_domains: [],
+        keywords: [],
+        ip_cidrs: [],
+      },
+    ],
+  ).body;
+  const googleGroup = parse(business)["proxy-groups"].find(
+    (g: { name: string }) => g.name === "03 谷歌 AI",
+  );
+  expect(googleGroup.proxies).not.toContain("[SD] JP-01");
+  expect(googleGroup.proxies).not.toContain("[MY] TW-01");
+  expect(
+    enabled["proxy-groups"].some(
+      (g: { name: string }) => g.name === "[供应商·SD] ⭐ SD 精选高级",
+    ),
+  ).toBe(false);
+});
+
+it("自带中转前缀不影响供应商分组", () => {
+  const config = parse(
+    render(
+      [
+        {
+          ...base,
+          type: "ss",
+          name: "[SD] JP-01",
+          country_code: "JP",
+          hop: "relay",
+        },
+      ],
+      "clash",
+    ),
+  );
+  expect(config.proxies[0].name).toBe("↪ [SD] JP-01");
+  const auto = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[源·SD] 🌐 供应商 SD 专区",
+  );
+  expect(auto.proxies).toContain("↪ [SD] JP-01");
+  expect(
+    config["proxy-groups"].some(
+      (g: { name: string }) => g.name === "[源·OTHER] 🌐 供应商 OTHER 专区",
+    ),
+  ).toBe(false);
+});
+
+it("自带中转节点显示名加 ↪，地区分组仍按名称", () => {
+  const config = parse(
+    render(
+      [
+        {
+          ...base,
+          type: "anytls",
+          name: "JP-01 A",
+          country_code: "JP",
+          hop: "relay",
+          entry_country: "CN",
+        },
+        {
+          ...base,
+          type: "vless",
+          name: "JP-Home",
+          country_code: "JP",
+          hop: "direct",
+          entry_country: "JP",
+        },
+      ],
+      "clash",
+    ),
+  );
+  expect(config.proxies.map((p: { name: string }) => p.name)).toEqual([
+    "↪ JP-01 A",
+    "JP-Home",
+  ]);
+  const jp = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
+  );
+  expect(jp.proxies).toContain("↪ JP-01 A");
+  expect(jp.proxies).toContain("JP-Home");
+  expect(config.proxies[0].hop).toBeUndefined();
+});
+
 it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链式副本", () => {
   const nodes = [
     { ...base, type: "vless", name: "HK-Reality", country_code: "HK" },

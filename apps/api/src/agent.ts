@@ -8,9 +8,11 @@ import {
   type Workspace,
 } from "@egress/contracts";
 import { subscriptionOptions } from "@egress/core";
+import { sourceGroupsEnabled } from "@egress/builders";
 import {
   platformSnapshot,
   replacePlatform,
+  saveSettings,
   visible,
   type DB,
 } from "@egress/database";
@@ -145,6 +147,58 @@ export function agentRoutes(
       },
     );
   }
+  app.get("/api/providers", async (c) => {
+    const { value } = await platformSnapshot(db);
+    const account = c.get("account");
+    const platform = value.sourceGroups ?? true;
+    const user = account.settings.sourceGroups;
+    return c.json({
+      platform,
+      account: user ?? null,
+      effective: sourceGroupsEnabled(value.sourceGroups, user),
+      scope: "account",
+    });
+  });
+  app.patch("/api/providers", async (c) => {
+    const input = z
+      .object({ sourceGroups: z.boolean().nullable() })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.text("供应商分组设置无效", 400);
+    const account = c.get("account");
+    const next = { ...account.settings };
+    if (input.data.sourceGroups === null) delete next.sourceGroups;
+    else next.sourceGroups = input.data.sourceGroups;
+    await saveSettings(db, account.id, next);
+    const { value } = await platformSnapshot(db);
+    return c.json({
+      platform: value.sourceGroups ?? true,
+      account: next.sourceGroups ?? null,
+      effective: sourceGroupsEnabled(value.sourceGroups, next.sourceGroups),
+      scope: "account",
+    });
+  });
+  app.patch("/api/admin/providers", async (c) => {
+    if (c.get("account").role !== "admin") return c.text("无权限", 403);
+    const input = z
+      .object({ sourceGroups: z.boolean() })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.text("供应商分组设置无效", 400);
+    const snapshot = await platformSnapshot(db);
+    const next = { ...snapshot.value, sourceGroups: input.data.sourceGroups };
+    if (!(await replacePlatform(db, snapshot.raw, next)))
+      return c.text("平台配置已更新，请核对最新内容后重新保存。", 412);
+    return c.json({
+      platform: next.sourceGroups,
+      account: c.get("account").settings.sourceGroups ?? null,
+      effective: sourceGroupsEnabled(
+        next.sourceGroups,
+        c.get("account").settings.sourceGroups,
+      ),
+      scope: "platform",
+    });
+  });
   app.get("/api/subscription/summary", async (c) => {
     const target = c.req.query("target") ?? "clash";
     if (!["clash", "flclash", "stash", "sing-box", "base64"].includes(target))

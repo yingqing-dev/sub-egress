@@ -91,8 +91,19 @@ function sourceInfo(s: Workspace["sources"][number]) {
   };
 }
 function nodeInfo(w: Workspace, n: Workspace["nodes"][number]) {
-  const { feed, index, name, region, type, premium, manual, dialer, latency } =
-    n;
+  const {
+    feed,
+    index,
+    name,
+    region,
+    type,
+    premium,
+    manual,
+    dialer,
+    latency,
+    hop,
+    entryRegion,
+  } = n;
   return {
     feed,
     index,
@@ -103,6 +114,8 @@ function nodeInfo(w: Workspace, n: Workspace["nodes"][number]) {
     manual,
     dialer,
     latency,
+    hop,
+    entryRegion,
     revision: w.sources.find((s) => s.id === feed)?.revision,
   };
 }
@@ -249,6 +262,34 @@ export async function online(input: Input) {
       "账号或实例未提供此操作",
     );
   switch (name) {
+    case "providers list":
+      return request("providers");
+    case "providers enable":
+    case "providers disable": {
+      const enabled = name.endsWith("enable");
+      const state = await request<{
+        platform: boolean;
+        account: boolean | null;
+        effective: boolean;
+      }>("admin/providers", "PATCH", { sourceGroups: enabled });
+      if (state.platform !== enabled)
+        throw new Failure(8, "VERIFY_FAILED", "平台供应商分组与预期不符");
+      return state;
+    }
+    case "providers account": {
+      if (!["enable", "disable", "inherit"].includes(value))
+        usage("请使用 enable、disable 或 inherit");
+      const sourceGroups =
+        value === "inherit" ? null : value === "enable";
+      const state = await request<{
+        platform: boolean;
+        account: boolean | null;
+        effective: boolean;
+      }>("providers", "PATCH", { sourceGroups });
+      if (state.account !== sourceGroups)
+        throw new Failure(8, "VERIFY_FAILED", "账号供应商分组与预期不符");
+      return state;
+    }
     case "regions list":
       return request<Regions>("regions");
     case "regions enable":

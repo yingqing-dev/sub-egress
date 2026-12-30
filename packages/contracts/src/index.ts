@@ -90,6 +90,8 @@ export const node = z.object({
   manual: z.boolean().optional(),
   dialer: z.boolean().optional(),
   latency: z.string().optional(),
+  hop: z.enum(["direct", "relay", "unknown"]).optional(),
+  entryRegion: z.string().nullable().optional(),
 });
 export const rule = z.object({
   domain: z
@@ -154,9 +156,11 @@ export const settings = z.object({
   title: z.string().trim().min(1).max(128),
   port: z.number().int().min(1).max(65535),
   rules: z.array(rule).max(1000),
+  sourceGroups: z.boolean().optional(),
 });
 export const platform = z.object({
   regions: z.string().max(200).optional(),
+  sourceGroups: z.boolean().optional(),
   registration: z.boolean().optional(),
   syncMinutes: z.number().int().min(5).max(1440).optional(),
   pingMinutes: z.number().int().min(0).max(1440).optional(),

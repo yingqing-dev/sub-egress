@@ -79,6 +79,14 @@ export const commands = {
     "检查当前账号订阅组",
     "[--target clash|flclash|stash|sing-box|base64]",
   ),
+  "providers list": command("read", "查看供应商分组开关"),
+  "providers enable": command("platform", "开启平台供应商分组"),
+  "providers disable": command("platform", "关闭平台供应商分组"),
+  "providers account": command(
+    "action",
+    "设置当前账号的供应商分组",
+    "MODE",
+  ),
 };
 export type Command = keyof typeof commands;
 export const commandNames = Object.keys(commands) as Command[];

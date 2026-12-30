@@ -41,7 +41,13 @@ import {
 } from "@egress/contracts";
 import { subscriptionOptions } from "@egress/core";
 import { defaultGroups } from "@egress/contracts";
-import { build, compile, RULES } from "@egress/builders";
+import {
+  build,
+  compile,
+  displayProxyName,
+  RULES,
+  sourceGroupsEnabled,
+} from "@egress/builders";
 import type { sharing } from "./sharing";
 
 export function createApp(
@@ -102,6 +108,7 @@ export async function generateSubscription(
     user.settings.terminal,
     platform.regions,
     inspect,
+    sourceGroupsEnabled(platform.sourceGroups, user.settings.sourceGroups),
   );
   return { sources, output };
 }
@@ -307,7 +314,7 @@ function management(
               feed: s.id,
               index,
               latency: s.latency[index],
-              name: p.name,
+              name: displayProxyName(p),
               type: p.type,
               server: p.server == null ? undefined : String(p.server),
               port: p.port == null ? undefined : Number(p.port),
@@ -316,6 +323,12 @@ function management(
               premium: s.premium,
               manual: Boolean(p.manual_only),
               dialer: Boolean(p.dialer_only) || p.type === "tailscale",
+              hop:
+                p.hop === "direct" || p.hop === "relay" || p.hop === "unknown"
+                  ? p.hop
+                  : undefined,
+              entryRegion:
+                p.entry_country == null ? null : String(p.entry_country),
             })),
           ),
       }),

@@ -5,6 +5,7 @@ export const DYNAMIC_PREMIUM_GROUP = "[动态·精选高级] ⭐ 精选高级主
 export const DYNAMIC_GLOBAL_GROUP = "[动态·全局] 🌐 日常全网优选";
 export const RELAY_GROUP = "[中转] 🚀 亚洲近邻TCP跳板";
 export const RELAY_PREFIX = "⚡→ ";
+export const HOP_PREFIX = "↪ ";
 const CHECK_URL = "http://www.gstatic.com/generate_204";
 
 export type RuntimeNode = {
@@ -27,6 +28,7 @@ export type ProxyGroup = {
 
 export type DynamicGroup = ProxyGroup & {
   country?: string;
+  code?: string;
   premium: boolean;
 };
 
@@ -97,6 +99,15 @@ export function extractDynamicGroups(nodes: RuntimeNode[]): DynamicGroup[] {
   }
   return groups;
 }
+function providerCode(name: string) {
+  // 显示名前缀不参与供应商识别。Display prefixes are not part of the provider code.
+  const bare = name.startsWith(HOP_PREFIX)
+    ? name.slice(HOP_PREFIX.length)
+    : name.startsWith(RELAY_PREFIX)
+      ? name.slice(RELAY_PREFIX.length)
+      : name;
+  return bare.match(/^\[([A-Za-z0-9]+)\]/)?.[1]?.toUpperCase() ?? "OTHER";
+}
 export function extractSourceGroups(nodes: RuntimeNode[]): DynamicGroup[] {
   const grouped = new Map<
     string,
@@ -104,13 +115,12 @@ export function extractSourceGroups(nodes: RuntimeNode[]): DynamicGroup[] {
   >();
   for (const node of nodes) {
     if (node.manual || node.dialer) continue;
-    const code =
-      node.name.match(/^\[([A-Za-z0-9]+)\]/)?.[1]?.toUpperCase() ?? "OTHER";
+    const code = providerCode(node.name);
     const key = (node.premium ? "premium:" : "standard:") + code;
     const entry = grouped.get(key) ?? {
       code,
       premium: node.premium,
-      names: [],
+      names: [] as string[],
     };
     entry.names.push(node.name);
     grouped.set(key, entry);
@@ -125,7 +135,30 @@ export function extractSourceGroups(nodes: RuntimeNode[]): DynamicGroup[] {
     interval: 300,
     tolerance: 50,
     premium,
+    code,
   }));
+}
+export function sourceSelectorName(code: string, premium = false) {
+  return premium
+    ? `[供应商·${code}] ⭐ ${code} 精选高级`
+    : `[供应商·${code}] 🌐 ${code} 节点`;
+}
+export function extractSourceSelectors(
+  sources: DynamicGroup[],
+): ProxyGroup[] {
+  return sources
+    .filter((group) => !group.premium)
+    .map((group) => ({
+      name: sourceSelectorName(group.code ?? "OTHER"),
+      type: "select",
+      proxies: uniqueStrings([group.name, ...group.proxies]),
+    }));
+}
+export function sourceGroupsEnabled(
+  platform?: boolean,
+  user?: boolean,
+) {
+  return user ?? platform ?? true;
 }
 export function extractRegionSelectors(
   dynamic: DynamicGroup[],
