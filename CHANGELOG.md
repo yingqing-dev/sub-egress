@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-12-30
+
+- 允许 API 密钥调用供应商分组查询与开关，CLI 的 `providers` 命令可以实际生效。
+- 入口探测超时后不再把失败结果永久缓存；入口仍未知的节点会继续重试。
+
 ## [2.7.0] - 2026-12-30
 
 - 探测节点入口归属地，名称地区与入口地区不一致时记为机场自带中转，显示名加 `↪ ` 前缀。地区分组仍按名称。CLI 节点列表返回 `hop` 与 `entryRegion`。
