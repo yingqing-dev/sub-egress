@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { displayProxyName } from "@egress/builders";
-import { inspectHops, inspectProxyHop, reuseHop } from "./hop";
+import { inspectHops, inspectProxyHop, needsHopInspect, reuseHop } from "./hop";
 
 const locator = {
   resolve: async (host: string) =>
@@ -64,6 +64,34 @@ test("手动节点和解析失败记为未知，显示名只给中转加符号",
   expect(nodes[1]?.hop).toBe("relay");
   expect(displayProxyName(nodes[0]!)).toBe("公司 WiFi");
   expect(displayProxyName(nodes[1]!)).toBe("↪ 日本-01");
+});
+
+test("入口未知时需要继续探测，手动节点探测过后不再重试", () => {
+  expect(
+    needsHopInspect([
+      {
+        name: "日本-01",
+        type: "anytls",
+        server: "jp.example",
+        hop: "unknown",
+        entry_country: null,
+        hop_checked: "2026-12-30T00:00:00.000Z",
+      },
+    ]),
+  ).toBe(true);
+  expect(
+    needsHopInspect([
+      {
+        name: "公司 WiFi",
+        type: "socks5",
+        server: "100.64.0.1",
+        manual_only: true,
+        hop: "unknown",
+        entry_country: null,
+        hop_checked: "2026-12-30T00:00:00.000Z",
+      },
+    ]),
+  ).toBe(false);
 });
 
 test("分类未变时保留上次探测时间", () => {

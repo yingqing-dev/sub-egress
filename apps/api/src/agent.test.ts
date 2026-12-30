@@ -262,6 +262,13 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     );
     const checked = await run("nodes list");
     expect(checked.data.items.filter((n: any) => n.latency)).toHaveLength(1);
+    expect((await run("providers list")).data).toMatchObject({
+      platform: true,
+      account: null,
+      effective: true,
+    });
+    expect((await run("providers account disable")).data.effective).toBe(false);
+    expect((await run("providers account inherit")).data.account).toBe(null);
     const preview = await run("regions enable TW", 10);
     expect(preview.data.count).toBe(2);
     await run("regions disable TW --confirm " + preview.data.planId, 7);
@@ -277,6 +284,7 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     );
     await run("status", 2);
     await run("regions enable TW --profile member", 4);
+    await run("providers disable --profile member", 4);
     await run("logout --profile member");
     const expired = await run("regions disable TW", 10);
     const planFile = join(

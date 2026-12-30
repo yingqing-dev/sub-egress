@@ -143,12 +143,18 @@ function allowsApiKey(method: string, path: string) {
       /^\/api\/sources\/\d+\/diagnostics$/.test(path) ||
       path === "/api/capabilities" ||
       path === "/api/regions" ||
+      path === "/api/providers" ||
       path === "/api/subscription/summary" ||
       path === "/api/workspace" ||
       path === "/api/routing" ||
       path === "/api/routing/check"
     );
-  if (method === "PATCH") return path === "/api/admin/regions";
+  if (method === "PATCH")
+    return (
+      path === "/api/admin/regions" ||
+      path === "/api/providers" ||
+      path === "/api/admin/providers"
+    );
   if (method === "PUT")
     return (
       path === "/api/settings" ||

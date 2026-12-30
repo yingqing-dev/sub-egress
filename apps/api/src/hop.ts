@@ -34,7 +34,7 @@ async function locateCountry(ip: string) {
       "http://ip-api.com/json/" +
         encodeURIComponent(ip) +
         "?fields=status,countryCode",
-      { signal: AbortSignal.timeout(4000) },
+      { signal: AbortSignal.timeout(8000) },
     );
     const data = (await response.json()) as {
       status?: string;
@@ -44,10 +44,10 @@ async function locateCountry(ip: string) {
       data.status === "success" && data.countryCode
         ? data.countryCode.toUpperCase()
         : null;
-    geoCache.set(ip, code);
+    // 只缓存成功结果，超时或限流后允许下次再探。Cache successful lookups only.
+    if (code) geoCache.set(ip, code);
     return code;
   } catch {
-    geoCache.set(ip, null);
     return null;
   }
 }
@@ -141,5 +141,11 @@ export function reuseHop(
 }
 
 export function needsHopInspect(proxies: ProxyConfig[]) {
-  return proxies.some((proxy) => !proxy.hop_checked);
+  return proxies.some((proxy) => {
+    if (!proxy.hop_checked) return true;
+    // 入口未知时继续重试，避免一次超时后永久停在 unknown。Retry unknown hops with no entry region.
+    return (
+      !skipInspect(proxy) && proxy.hop === "unknown" && !proxy.entry_country
+    );
+  });
 }
