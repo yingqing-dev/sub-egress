@@ -349,13 +349,28 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
     for (const p of relayed)
       expect(p["dialer-proxy"]).toBe("[中转] 🚀 亚洲近邻TCP跳板");
 
+    const jpRelay = config["proxy-groups"].find(
+      (g: any) => g.name === "[中转·日区] 🇯🇵 日本跳板优选",
+    );
+    expect(jpRelay.type).toBe("url-test");
+    expect(jpRelay.proxies).toEqual([
+      "⚡→ JP 原生真家宽 · AnyTLS",
+      "⚡→ JP-01 A",
+    ]);
     const jpRegion = config["proxy-groups"].find(
       (g: any) => g.name === "[地区·日区] 🇯🇵 日本节点",
     );
     expect(jpRegion.proxies.slice(0, 2)).toEqual([
-      "⚡→ JP 原生真家宽 · AnyTLS",
-      "⚡→ JP-01 A",
+      "[动态·日区] 🇯🇵 日本最佳低延迟",
+      "[中转·日区] 🇯🇵 日本跳板优选",
     ]);
+    expect(jpRegion.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
+      false,
+    );
+    const premium = config["proxy-groups"].find(
+      (g: any) => g.name === "精选高级",
+    );
+    expect(premium.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
     const main = config["proxy-groups"].find((g: any) => g.name === "[7897] 主出站");
     expect(main.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
       false,
@@ -391,6 +406,63 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
   expect(sing.includes("⚡→")).toBe(false);
   const b64 = Buffer.from(render(nodes, "base64"), "base64").toString("utf8");
   expect(b64.includes("⚡→")).toBe(false);
+});
+
+it("来源编码会清洗上游前缀并补上本源编码", () => {
+  const config = parse(
+    build(
+      [
+        {
+          config: { ...base, type: "ss", name: "[MY] JP-01", country_code: "JP" },
+          premium: false,
+          source: "SDKDNS",
+          sourceCode: "SD",
+        },
+      ],
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+    ).body,
+  );
+  expect(config.proxies[0].name).toBe("[SD] JP-01");
+  expect(
+    config["proxy-groups"].some(
+      (g: { name: string }) => g.name === "[源·SD] 🌐 供应商 SD 专区",
+    ),
+  ).toBe(true);
+});
+
+it("关闭 relayPremium 后精选高级不再挂载目标跳板组", () => {
+  const nodes = [
+    { ...base, type: "vless", name: "HK-Reality", country_code: "HK" },
+    { ...base, type: "anytls", name: "JP-01 A", country_code: "JP" },
+  ];
+  const config = parse(
+    build(
+      nodes.map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [],
+      "",
+      7898,
+      "JP",
+      undefined,
+      true,
+      { premium: false },
+    ).body,
+  );
+  const premium = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "精选高级",
+  );
+  const jpRegion = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
+  );
+  expect(premium.proxies).not.toContain("[中转·日区] 🇯🇵 日本跳板优选");
+  expect(jpRegion.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
+  expect(jpRegion.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
+    false,
+  );
 });
 
 it("无亚洲近邻 TCP 跳板时不生成空跳板组", () => {

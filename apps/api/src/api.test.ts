@@ -70,7 +70,9 @@ it("原路径和令牌保留，授权、禁用、删除及私有源隔离", asyn
     expect(r.status).toBe(200);
     expect(
       parse(await r.text()).proxies.map((p: { name: string }) => p.name),
-    ).toEqual(expected);
+    ).toEqual(
+      expected.map((name) => `[${name.toUpperCase().slice(0, 4)}] ${name}`),
+    );
   }
   expect((await read(blocked)).status).toBe(403);
   expect((await read("invalid")).status).toBe(403);
@@ -110,7 +112,9 @@ it("网卡名可留空，非法字符或超长参数返回 400", async () => {
 it("不同客户端及历史参数别名", async () => {
   for (const name of ["sb", "sing-box", "singbox"]) {
     const r = await read(first, "?type=" + name);
-    expect(JSON.parse(await r.text()).outbounds.at(-1).tag).toBe("limited");
+    expect(JSON.parse(await r.text()).outbounds.at(-1).tag).toBe(
+      "[LIMI] limited",
+    );
   }
   for (const name of ["base64", "uri", "txt"]) {
     const r = await read(first, "?target=" + name);
@@ -156,7 +160,7 @@ it("添加 SOCKS5 链接和修改规则后订阅即时更新", async () => {
   });
   expect(put.status).toBe(200);
   const output = parse(await (await read(first)).text());
-  expect(output.proxies.at(-1).name).toBe("sample");
+  expect(output.proxies.at(-1).name).toBe("[DEMO] sample");
   expect(output.rules[0]).toBe("DOMAIN-SUFFIX,example.org,DIRECT");
 });
 it("策略组与原生规则随设备选择解析，避免引用未下发的节点", async () => {
@@ -184,6 +188,6 @@ it("策略组与原生规则随设备选择解析，避免引用未下发的节�
   const stash = parse(
     await (await read(first, "?client=stash&include_tailscale=yes")).text(),
   );
-  expect(stash.rules).toContain("DOMAIN,example.test,tail");
+  expect(stash.rules).toContain("DOMAIN,example.test,[TAIL] tail");
   expect(stash.tun).toBeUndefined();
 });

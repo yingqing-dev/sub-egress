@@ -1,4 +1,12 @@
-import { regions, regionCodes, selectorName } from "@egress/contracts";
+import {
+  regions,
+  regionCodes,
+  selectorName,
+  dynamicGroupName,
+  flagIconUrl,
+  regionMeta,
+  relayTargetGroupName,
+} from "@egress/contracts";
 export const PREMIUM_GROUP = "精选高级";
 export const MANUAL_GROUP = "[手动] 专用节点";
 export const DYNAMIC_PREMIUM_GROUP = "[动态·精选高级] ⭐ 精选高级主备";
@@ -14,6 +22,7 @@ export type RuntimeNode = {
   premium: boolean;
   manual: boolean;
   dialer: boolean;
+  sourceCode?: string;
 };
 
 export type ProxyGroup = {
@@ -75,14 +84,7 @@ export function relayRegionsOverlap(hops: string[], targets: string[]) {
 }
 
 function dynamicRegionMeta(code: string) {
-  return (
-    regions.find((region) => region.code === code) ?? {
-      code,
-      flag: "",
-      short: code,
-      label: code + "最佳低延迟",
-    }
-  );
+  return regionMeta(code);
 }
 
 export function extractDynamicGroups(
@@ -109,10 +111,7 @@ export function extractDynamicGroups(
       .map((node) => node.name);
     if (!names.length) continue;
     groups.push({
-      name: `[动态·${region.short}] ${region.flag} ${region.label}`.replace(
-        /\s+/g,
-        " ",
-      ),
+      name: dynamicGroupName(region),
       type: "url-test",
       proxies: names,
       url: CHECK_URL,
@@ -120,6 +119,7 @@ export function extractDynamicGroups(
       tolerance: 50,
       country: region.code,
       premium: false,
+      ...(flagIconUrl(region.code) ? { icon: flagIconUrl(region.code) } : {}),
     });
   }
   if (premium.length) {
@@ -147,14 +147,14 @@ export function extractDynamicGroups(
   }
   return groups;
 }
-function providerCode(name: string) {
-  // 显示名前缀不参与供应商识别。Display prefixes are not part of the provider code.
-  const bare = name.startsWith(HOP_PREFIX)
-    ? name.slice(HOP_PREFIX.length)
-    : name.startsWith(RELAY_PREFIX)
-      ? name.slice(RELAY_PREFIX.length)
-      : name;
-  return bare.match(/^\[([A-Za-z0-9]+)\]/)?.[1]?.toUpperCase() ?? "OTHER";
+function providerCode(node: RuntimeNode) {
+  if (node.sourceCode) return node.sourceCode.toUpperCase();
+  const bare = node.name.startsWith(HOP_PREFIX)
+    ? node.name.slice(HOP_PREFIX.length)
+    : node.name.startsWith(RELAY_PREFIX)
+      ? node.name.slice(RELAY_PREFIX.length)
+      : node.name;
+  return bare.match(/^\[([A-Za-z0-9]+)\]/)?.[1]?.toUpperCase() ?? "SRC";
 }
 export function extractSourceGroups(nodes: RuntimeNode[]): DynamicGroup[] {
   const grouped = new Map<
@@ -163,7 +163,7 @@ export function extractSourceGroups(nodes: RuntimeNode[]): DynamicGroup[] {
   >();
   for (const node of nodes) {
     if (node.manual || node.dialer) continue;
-    const code = providerCode(node.name);
+    const code = providerCode(node);
     const key = (node.premium ? "premium:" : "standard:") + code;
     const entry = grouped.get(key) ?? {
       code,
@@ -227,6 +227,7 @@ export function extractRegionSelectors(
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
       country: region.code,
+      ...(flagIconUrl(region.code) ? { icon: flagIconUrl(region.code) } : {}),
     });
   }
   return selectors;
@@ -341,9 +342,58 @@ export function ensureTargetSelectors(
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
       country: code,
+      ...(flagIconUrl(code) ? { icon: flagIconUrl(code) } : {}),
     });
   }
   return selectors;
+}
+
+// 每个目标大区单独做跳板测速组，具体 ⚡→ 副本只进入该组。Each target region gets its own hop url-test group.
+export function extractRelayTargetGroups(
+  clonesByCountry: Map<string, string[]>,
+): ProxyGroup[] {
+  const groups: ProxyGroup[] = [];
+  for (const [code, clones] of clonesByCountry) {
+    if (!clones.length) continue;
+    const region = regionMeta(code);
+    groups.push({
+      name: relayTargetGroupName(region),
+      type: "url-test",
+      proxies: clones,
+      url: CHECK_URL,
+      interval: 300,
+      tolerance: 50,
+      country: code,
+      ...(flagIconUrl(code) ? { icon: flagIconUrl(code) } : {}),
+    });
+  }
+  return groups;
+}
+
+// 手工大区只保留测速组、跳板组和直连节点。Manual region selectors list test groups plus direct nodes.
+export function attachRelayTargetGroups(
+  regional: ProxyGroup[],
+  dynamic: DynamicGroup[],
+  relayGroups: ProxyGroup[],
+) {
+  for (const group of regional) {
+    const relay = relayGroups.find((item) => item.country === group.country);
+    if (!relay) continue;
+    const dynamicName = dynamic.find(
+      (item) => !item.premium && item.country === group.country,
+    )?.name;
+    const rest = group.proxies.filter(
+      (name) =>
+        name !== dynamicName &&
+        name !== relay.name &&
+        !name.startsWith(RELAY_PREFIX),
+    );
+    group.proxies = uniqueStrings([
+      ...(dynamicName ? [dynamicName] : []),
+      relay.name,
+      ...rest,
+    ]);
+  }
 }
 
 // 端口组只保留手工大区和未被手工大区覆盖的测速大区。Port groups list region selectors only.

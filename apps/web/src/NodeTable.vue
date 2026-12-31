@@ -13,7 +13,7 @@ import {
   ChevronRight,
 } from "@lucide/vue";
 import FieldSelect from "@egress/ui/FieldSelect.vue";
-import { regions, type Workspace } from "@egress/contracts";
+import { dynamicGroupName, regions, type Workspace } from "@egress/contracts";
 import { useSave } from "./state";
 const props = defineProps<{
   nodes: Workspace["nodes"];
@@ -60,11 +60,11 @@ const dynamicGroups = computed<DynamicGroup[]>(() => {
     (node) => !node.manual && !node.dialer && node.premium,
   );
   const groups: DynamicGroup[] = [];
-  for (const { code, flag, short, label } of regions) {
-    const nodes = standard.filter((node) => node.region === code);
+  for (const region of regions) {
+    const nodes = standard.filter((node) => node.region === region.code);
     if (!nodes.length) continue;
     groups.push({
-      name: `[动态·${short}] ${flag} ${label}`,
+      name: dynamicGroupName(region),
       type: "url-test",
       strategy: "同国低延迟自动优选",
       members: nodes.map(keyOf),

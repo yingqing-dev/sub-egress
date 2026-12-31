@@ -36,6 +36,11 @@ const config = ref({
   relayHops: source.relayHops ?? "HK,TW,SG,KR",
   relayTargets: source.relayTargets ?? "JP",
   dynamicGlobal: source.dynamicGlobal ?? false,
+  relayPremium: source.relayPremium ?? true,
+});
+const relayOverlap = computed(() => {
+  const hops = new Set(regionCodes(config.value.relayHops));
+  return regionCodes(config.value.relayTargets).filter((code) => hops.has(code));
 });
 const rules = ref<Rule[]>(cloneValue(source.rules));
 const feedback = ref<{ kind: "success" | "error"; text: string }>();
@@ -61,6 +66,14 @@ const regionCount = computed(() => {
 });
 async function submit() {
   feedback.value = undefined;
+  if (relayOverlap.value.length) {
+    feedback.value = {
+      kind: "error",
+      text:
+        "跳板大区和目标大区不能重叠：" + relayOverlap.value.join("、") + "。",
+    };
+    return;
+  }
   try {
     const result = await save.mutateAsync({
       revision,
@@ -251,7 +264,9 @@ async function submit() {
               placeholder="HK,TW,SG,KR"
               autocomplete="off"
             />
-            <small class="hint">这些大区里的纯 TCP 节点可以进入跳板组。</small>
+            <small class="hint"
+              >这些大区里的纯 TCP 节点可以进入跳板组。不能与目标大区重叠。</small
+            >
           </label>
           <label class="field">
             <span>目标大区 <small>JP</small></span>
@@ -262,10 +277,14 @@ async function submit() {
               autocomplete="off"
             />
             <small class="hint"
-              >这些大区会生成 ⚡→ 跳板副本，并放入对应手工大区。</small
+              >这些大区会生成 [中转·CODE] 跳板组和 ⚡→
+              副本。不能与跳板大区重叠。</small
             >
           </label>
         </div>
+        <p v-if="relayOverlap.length" class="notice error">
+          跳板大区和目标大区不能重叠：{{ relayOverlap.join("、") }}。
+        </p>
         <div class="registrationRow">
           <span class="summaryIcon blue"><Globe2 /></span>
           <div>
@@ -282,6 +301,25 @@ async function submit() {
           <SwitchRoot
             aria-label="生成动态全局测速组"
             v-model="config.dynamicGlobal"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>精选高级挂载目标跳板组</strong>
+            <small
+              >开启后把各目标大区的 [中转·CODE] 挂进精选高级。关闭后跳板组仍会生成，也可在对应手工大区选用。默认开启。当前{{
+                config.relayPremium ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.relayPremium ? 'green' : ''">{{
+            config.relayPremium ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="精选高级挂载目标跳板组"
+            v-model="config.relayPremium"
             ><SwitchThumb
           /></SwitchRoot>
         </div>

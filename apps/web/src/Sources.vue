@@ -45,6 +45,7 @@ const modeLabels: Record<DownloadMode, string> = {
 };
 const mode = ref<DownloadMode>("direct-first");
 const name = ref(""),
+  code = ref(""),
   links = ref<(SourceLink & { index?: number; key: number })[]>([]),
   premium = ref(false),
   limited = ref(false),
@@ -186,6 +187,7 @@ function resetForm() {
 function edit(source?: Source) {
   editing.value = source;
   name.value = source?.name ?? "";
+  code.value = source?.code ?? "";
   links.value =
     source?.formats.map((format, index) => ({
       format,
@@ -308,6 +310,11 @@ function submit() {
     error.value = "请输入订阅源名称";
     return;
   }
+  const sourceCode = code.value.trim().toUpperCase();
+  if (sourceCode && !/^[A-Z0-9]{1,8}$/.test(sourceCode)) {
+    error.value = "来源编码须为 1 到 8 位大写字母或数字";
+    return;
+  }
   if (props.shared && limited.value && !grants.value.length) {
     error.value = "请至少选择一位可见成员";
     return;
@@ -324,6 +331,7 @@ function submit() {
     source ? "sources/" + source.id : "sources",
     {
       name: label,
+      ...(sourceCode ? { code: sourceCode } : {}),
       premium: premium.value,
       downloadMode: mode.value,
       shared: source ? undefined : props.shared,
@@ -475,6 +483,7 @@ function remove() {
             <div class="sourceIdentity">
               <div class="sourceNameLine">
                 <h3>{{ source.name }}</h3>
+                <span class="badge mono">{{ source.code }}</span>
                 <span v-if="source.remote" class="badge">{{
                   modeLabels[source.downloadMode]
                 }}</span>
@@ -647,6 +656,17 @@ function remove() {
             placeholder="例如：公司出口"
             autocomplete="off"
           />
+        </label>
+        <label class="field">
+          <span>来源编码 <small>可选，留空自动推断</small></span>
+          <input
+            v-model="code"
+            maxlength="8"
+            placeholder="例如：SD"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <small>节点显示名会清洗上游前缀后补上 [编码]。</small>
         </label>
         <div
           v-if="links.some((link) => link.format !== 'socks5')"

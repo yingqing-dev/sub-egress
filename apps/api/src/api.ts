@@ -91,6 +91,7 @@ export async function generateSubscription(
         premium: s.premium,
         source: s.name,
         sourceId: s.id,
+        sourceCode: s.code,
       })),
     );
   entries.sort(
@@ -113,6 +114,7 @@ export async function generateSubscription(
       hops: platform.relayHops,
       targets: platform.relayTargets,
       dynamicGlobal: platform.dynamicGlobal === true,
+      premium: platform.relayPremium !== false,
     },
   );
   return { sources, output };
@@ -319,7 +321,7 @@ function management(
               feed: s.id,
               index,
               latency: s.latency[index],
-              name: displayProxyName(p),
+              name: displayProxyName(p, s.code),
               type: p.type,
               server: p.server == null ? undefined : String(p.server),
               port: p.port == null ? undefined : Number(p.port),

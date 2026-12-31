@@ -59,6 +59,7 @@ export const source = z.object({
   downloadMode: downloadMode.default("direct-first"),
   id: z.number(),
   name: z.string(),
+  code: z.string().regex(/^[A-Z0-9]{1,8}$/),
   shared: z.boolean(),
   enabled: z.boolean(),
   premium: z.boolean(),
@@ -173,6 +174,7 @@ export const platform = z
     relayHops: z.string().max(200).optional(),
     relayTargets: z.string().max(200).optional(),
     dynamicGlobal: z.boolean().optional(),
+    relayPremium: z.boolean().optional(),
   })
   .refine(
     (value) => {
@@ -210,6 +212,12 @@ export const newMember = z.object({
 export const newSource = z.object({
   downloadMode: downloadMode.optional(),
   name: z.string().trim().min(1).max(64),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{1,8}$/)
+    .optional(),
   shared: z.boolean(),
   premium: z.boolean(),
   links: sourceLinks,

@@ -570,7 +570,7 @@ for (const engine of ["SQLite", "PostgreSQL"])
       const link = (await (await member.request("/api/link")).json()).path;
       const includes = async () =>
         parse(await (await app.request(link)).text()).proxies.some(
-          (item: { name: string }) => item.name === "shared-test",
+          (item: { name: string }) => item.name === "[SHAR] shared-test",
         );
       const data = {
         shared: true,

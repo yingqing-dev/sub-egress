@@ -1,6 +1,12 @@
 import { isIPv4 } from "node:net";
 import { stringify } from "yaml";
-import type { Group, ProxyConfig, Rule } from "@egress/contracts";
+import {
+  brandProxyName,
+  normalizeSourceCode,
+  type Group,
+  type ProxyConfig,
+  type Rule,
+} from "@egress/contracts";
 import type { subscriptionOptions } from "@egress/core";
 import { RULES, TUN_CONFIG, DNS_CONFIG, SNIFFER_CONFIG } from "./defaults";
 import { compile } from "./policy";
@@ -24,6 +30,8 @@ import {
   uniqueStrings,
   portRegionChoices,
   ensureTargetSelectors,
+  extractRelayTargetGroups,
+  attachRelayTargetGroups,
   relayRegionList,
   relayRegionsOverlap,
   DEFAULT_RELAY_HOPS,
@@ -41,11 +49,18 @@ export {
   relayRegionList,
   relayRegionsOverlap,
 };
-export function displayProxyName(proxy: { name?: unknown; hop?: unknown }) {
-  const name = String(proxy.name ?? "");
-  return proxy.hop === "relay" && !name.startsWith(HOP_PREFIX)
-    ? HOP_PREFIX + name
-    : name;
+export function displayProxyName(
+  proxy: { name?: unknown; hop?: unknown; original_name?: unknown },
+  sourceCode?: string,
+) {
+  const raw = String(proxy.original_name ?? proxy.name ?? "");
+  const bare = raw.startsWith(HOP_PREFIX) ? raw.slice(HOP_PREFIX.length) : raw;
+  const branded = sourceCode
+    ? brandProxyName(normalizeSourceCode(sourceCode, sourceCode), bare)
+    : String(proxy.name ?? raw);
+  return proxy.hop === "relay" && !branded.startsWith(HOP_PREFIX)
+    ? HOP_PREFIX + branded
+    : branded;
 }
 
 type Options = NonNullable<ReturnType<typeof subscriptionOptions>>;
@@ -54,6 +69,7 @@ type Entry = {
   premium: boolean;
   source?: string;
   sourceId?: number;
+  sourceCode?: string;
 };
 function isTailnetServer(server: unknown) {
   if (typeof server !== "string" || !isIPv4(server)) return false;
@@ -168,6 +184,7 @@ export function build(
     hops?: string;
     targets?: string;
     dynamicGlobal?: boolean;
+    premium?: boolean;
   } = {},
 ) {
   const stash = options.client === "stash";
@@ -177,6 +194,7 @@ export function build(
     DEFAULT_RELAY_TARGETS,
   ).filter((code) => !relayRegionsOverlap(hopRegions, [code]).length);
   const dynamicGlobal = relay.dynamicGlobal === true;
+  const relayPremium = relay.premium !== false;
   const mainName = "[" + port + "] 主出站",
     terminalName = "[" + terminal + "] 副出站";
   if (!entries.length && options.format === "clash") {
@@ -230,7 +248,14 @@ export function build(
 
   for (const entry of entries) {
     const proxy = { ...entry.config };
-    proxy.name = displayProxyName(proxy);
+    const brandedCode =
+      entry.sourceCode || entry.source
+        ? normalizeSourceCode(
+            entry.sourceCode,
+            String(entry.source ?? entry.sourceCode ?? "SRC"),
+          )
+        : undefined;
+    proxy.name = displayProxyName(proxy, brandedCode);
     const scoped = String(entry.sourceId ?? entry.source ?? "") + ":";
     const original = String(proxy.original_name ?? entry.config.name);
     const country = String(proxy.country_code ?? "").toUpperCase();
@@ -303,6 +328,7 @@ export function build(
       premium: entry.premium,
       manual,
       dialer: dialerOnly,
+      sourceCode: brandedCode,
     });
   }
   for (const [proxy, scope] of dialers) {
@@ -408,14 +434,9 @@ export function build(
     dynamic,
     targetRegions,
   );
-  // 跳板副本只进入对应目标大区的手工组。Relay clones stay in the matching manual region selector.
-  for (const group of regional) {
-    const clones = group.country
-      ? (relayNamesByCountry.get(group.country) ?? [])
-      : [];
-    if (clones.length)
-      group.proxies = uniqueStrings([...clones, ...group.proxies]);
-  }
+  const relayTargetGroups = extractRelayTargetGroups(relayNamesByCountry);
+  attachRelayTargetGroups(regional, dynamic, relayTargetGroups);
+  const relayTargetNames = relayTargetGroups.map((group) => group.name);
   const premiumDynamic = dynamic
     .filter((group) => group.premium)
     .map((group) => group.name);
@@ -434,13 +455,15 @@ export function build(
     type: "select",
     proxies: mainCandidates.length ? mainCandidates : ["DIRECT"],
   };
+  const premiumRelay = relayPremium ? relayTargetNames : [];
   const premiumCandidates = premium.length
     ? uniqueStrings([
         ...premiumDynamic,
         ...premium,
+        ...premiumRelay,
         mainName,
       ])
-    : uniqueStrings([mainName, ...portChoices]);
+    : uniqueStrings([...premiumRelay, mainName, ...portChoices]);
   const premiumGroup: ProxyGroup = {
     name: PREMIUM_GROUP,
     type: "select",
@@ -533,6 +556,7 @@ export function build(
     ...sourceSelectors,
     ...sources,
     ...dynamic,
+    ...relayTargetGroups,
     ...(relayGroup && relayNames.length ? [relayGroup] : []),
   ].map(groupOutput);
   inspect?.(proxyGroups);

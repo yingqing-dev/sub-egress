@@ -3,6 +3,7 @@ import {
   type SyncAttempt,
   type SyncRecord,
   newSource,
+  normalizeSourceCode,
   downloadMode,
   sourceFormat,
   sourceLink,
@@ -353,7 +354,7 @@ export function resources(app: Service, db: DB) {
     const parsed = newSource.strict().safeParse(await body(context));
     if (!parsed.success) return context.text("订阅源格式错误", 400);
     const me = context.get("account"),
-      { name, premium, shared, links, grants } = parsed.data;
+      { name, premium, shared, links, grants, code } = parsed.data;
     if (shared && me.role !== "admin") return context.text("无权限", 403);
     let data;
     try {
@@ -363,6 +364,7 @@ export function resources(app: Service, db: DB) {
     }
     await addFeed(db, {
       name,
+      code: normalizeSourceCode(code, name),
       premium,
       downloadMode: parsed.data.downloadMode,
       owner: shared ? null : me.id,
@@ -459,7 +461,18 @@ export function resources(app: Service, db: DB) {
         revision !== source.revision
       )
         return context.text("订阅源已更新，请刷新", 409);
-      changes = { ...fields, grants: source.owner === null ? grants : null };
+      changes = {
+        ...fields,
+        grants: source.owner === null ? grants : null,
+        ...(fields.code !== undefined
+          ? {
+              code: normalizeSourceCode(
+                fields.code,
+                fields.name ?? source.name,
+              ),
+            }
+          : {}),
+      };
       if (links) {
         const resolved = resolveLinks(links, source);
         if (!resolved.success)

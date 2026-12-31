@@ -27,7 +27,59 @@ test("地区缺省、显式关闭、通配与未知旧值", () => {
   expect(regionPlan("", enable).after).toBe("TW");
   expect(regionPlan("jp，jp zz", enable).after).toBe("JP,ZZ,TW");
   expect(regionPlan("ALL", enable).changed).toBe(false);
-  expect(regionPlan("*,XX", disable).after).toBe("HK,JP,SG,US,KR,GB,DE,XX");
+  expect(regionPlan("*,XX", disable).after).toBe(
+    [
+      "HK",
+      "JP",
+      "SG",
+      "US",
+      "KR",
+      "GB",
+      "DE",
+      "FR",
+      "CA",
+      "AU",
+      "RU",
+      "TR",
+      "ES",
+      "IT",
+      "MY",
+      "VN",
+      "PH",
+      "ID",
+      "TH",
+      "IN",
+      "AE",
+      "NG",
+      "BR",
+      "AR",
+      "MX",
+      "NL",
+      "CH",
+      "SE",
+      "NO",
+      "FI",
+      "PL",
+      "IE",
+      "AT",
+      "BE",
+      "PT",
+      "NZ",
+      "ZA",
+      "UA",
+      "IL",
+      "SA",
+      "EG",
+      "PK",
+      "BD",
+      "KH",
+      "LA",
+      "MM",
+      "MO",
+      "CN",
+      "XX",
+    ].join(","),
+  );
 });
 async function fixture(db: Parameters<typeof seed>[0]) {
   await seed(db);
@@ -233,6 +285,8 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     expect((await run("status")).data.role).toBe("admin");
     await run("rules check example.org");
     await run("sources list");
+    expect((await run("sources list")).data.items[0].code).toBeTruthy();
+    expect((await run("sources set-code 1 TEST")).data.code).toBe("TEST");
     const modeResult = await run("sources set-mode 1 proxy-first");
     expect(modeResult.data.downloadMode).toBe("proxy-first");
     expect((await run("sources set-mode 1 proxy-first")).data.changed).toBe(
@@ -242,7 +296,7 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
       "未知",
     );
     expect((await run("sources history 1")).data.total).toBe(0);
-    expect((await run("sources refresh 1")).data.revision).toBe(2);
+    expect((await run("sources refresh 1")).data.revision).toBe(3);
     expect(refreshCount).toBe(1);
     await run("sources set-mode 1 invalid", 2);
     legacy = true;
@@ -273,7 +327,11 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
       hops: "HK,TW,SG,KR",
       targets: "JP",
       dynamicGlobal: false,
+      relayPremium: true,
     });
+    await run("relay hops JP", 2);
+    expect((await run("relay premium disable")).data.relayPremium).toBe(false);
+    expect((await run("relay premium enable")).data.relayPremium).toBe(true);
     const preview = await run("regions enable TW", 10);
     expect(preview.data.count).toBe(2);
     await run("regions disable TW --confirm " + preview.data.planId, 7);

@@ -212,6 +212,7 @@ export function agentRoutes(
       hops: hops.join(","),
       targets: targets.join(","),
       dynamicGlobal: value.dynamicGlobal === true,
+      relayPremium: value.relayPremium !== false,
       scope: "platform" as const,
     };
   };
@@ -226,6 +227,7 @@ export function agentRoutes(
         hops: z.string().max(200).optional(),
         targets: z.string().max(200).optional(),
         dynamicGlobal: z.boolean().optional(),
+        relayPremium: z.boolean().optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
@@ -246,6 +248,9 @@ export function agentRoutes(
         : {}),
       ...(input.data.dynamicGlobal !== undefined
         ? { dynamicGlobal: input.data.dynamicGlobal }
+        : {}),
+      ...(input.data.relayPremium !== undefined
+        ? { relayPremium: input.data.relayPremium }
         : {}),
     };
     const hops = relayRegionList(next.relayHops, DEFAULT_RELAY_HOPS);

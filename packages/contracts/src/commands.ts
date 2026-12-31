@@ -47,6 +47,7 @@ export const commands = {
     "设置下载策略",
     "ID direct-first|proxy-first|proxy-only|direct-only",
   ),
+  "sources set-code": command("action", "设置来源编码", "ID CODE"),
   "sources probe": command("action", "预检已保存的来源，不保存结果", "ID"),
   "sources history": command(
     "read",
@@ -91,6 +92,7 @@ export const commands = {
   "relay hops": command("platform", "设置跳板大区", "LIST"),
   "relay targets": command("platform", "设置目标大区", "LIST"),
   "relay global": command("platform", "开关动态全局测速组", "MODE"),
+  "relay premium": command("platform", "开关精选高级中的目标跳板组", "MODE"),
 };
 export type Command = keyof typeof commands;
 export const commandNames = Object.keys(commands) as Command[];

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-31
+
+- 每个目标大区生成 `[中转·CODE]` 跳板测速组，具体 `⚡→` 副本只进入该组。对应手工大区可选测速组、跳板组和直连节点。`relayPremium` 默认开启，把目标跳板组挂进精选高级。跳板大区和目标大区继续互斥。
+- 订阅源增加编码。节点显示名会清洗上游 `[CODE]` 前缀，再补上本源编码。CLI 新增 `sources set-code` 和 `relay premium enable|disable`。
+- 地区目录扩展到常用国家，地区组挂国旗图标。台湾地区使用中国大陆国旗。
+
 ## [2.8.0] - 2026-12-31
 
 - 平台可配置跳板大区和目标大区，默认仍为 `HK,TW,SG,KR` 跳到 `JP`。两组大区不能重叠。CLI 新增 `relay list`、`relay hops`、`relay targets`。

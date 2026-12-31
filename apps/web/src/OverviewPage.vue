@@ -395,7 +395,7 @@ const sortedSources = computed(() =>
           <div v-for="source in sortedSources" :key="source.id" class="sourceRow">
             <span class="sourceDot" :class="{ on: source.enabled }"></span>
             <div class="sourceMain">
-              <strong>{{ source.name }}</strong>
+              <strong>{{ source.code }} · {{ source.name }}</strong>
               <div class="sourceTags">
                 <span v-if="source.shared" class="tag">共享</span>
                 <span v-if="source.premium" class="tag premium">高级</span>

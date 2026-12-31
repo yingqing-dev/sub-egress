@@ -15,11 +15,12 @@ import { eq, ne, sql, and, or, isNull, inArray, gt } from "drizzle-orm";
 import * as lite from "./sqlite";
 export { openSQLite } from "./sqlite";
 import { randomBytes } from "node:crypto";
-import type {
-  DownloadMode,
-  Workspace,
-  ProxyConfig,
-  SourceLink,
+import {
+  normalizeSourceCode,
+  type DownloadMode,
+  type Workspace,
+  type ProxyConfig,
+  type SourceLink,
 } from "@egress/contracts";
 const jsonb = customType<{ data: unknown }>({
   dataType: () => "jsonb",
@@ -68,6 +69,7 @@ export const feeds = pgTable("feeds", {
     .$type<DownloadMode>()
     .notNull()
     .default("direct-first"),
+  code: text().notNull().default(""),
   revision: integer().default(0).notNull(),
   quota: jsonb().$type<{ used: number; total: number; expire?: number }>(),
 });
@@ -102,6 +104,7 @@ const schema = `
  CREATE TABLE IF NOT EXISTS credentials(id serial PRIMARY KEY,owner integer NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,kind text NOT NULL,key text NOT NULL UNIQUE,name text NOT NULL,secret text,counter int NOT NULL DEFAULT 0,expires timestamp,used timestamp,created timestamp NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS credentials_owner ON credentials(owner,kind);
  ALTER TABLE feeds ADD COLUMN IF NOT EXISTS download_mode text NOT NULL DEFAULT 'direct-first';
+ ALTER TABLE feeds ADD COLUMN IF NOT EXISTS code text NOT NULL DEFAULT '';
  ALTER TABLE feeds ADD COLUMN IF NOT EXISTS urls jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS checked timestamp, ADD COLUMN IF NOT EXISTS removed timestamp, ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'local', ADD COLUMN IF NOT EXISTS latency jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
  UPDATE feeds SET urls = (
    SELECT jsonb_agg(jsonb_build_object('url', value, 'format', 'auto') ORDER BY ordinality)
@@ -121,6 +124,7 @@ export async function openPostgres(config: SQL.PostgresOrMySQLOptions) {
       throw Error("数据库 Schema 或时区不匹配");
     await client.unsafe(schema + syncSchema).simple();
     await initialize(db);
+    await backfillSourceCodes(db);
     return { client, db };
   } catch (error) {
     await client.close();
@@ -138,7 +142,24 @@ async function initialize(db: Postgres) {
     })
     .onConflictDoNothing();
 }
-export function visible(db: DB, id: number, management = false, admin = false) {
+function withSourceCode<T extends { name: string; code?: string | null }>(
+  feed: T,
+) {
+  return { ...feed, code: normalizeSourceCode(feed.code ?? "", feed.name) };
+}
+async function backfillSourceCodes(db: DB) {
+  const rows = await ("sqlite" in db
+    ? db.select().from(lite.feeds)
+    : db.select().from(feeds));
+  for (const row of rows) {
+    const code = normalizeSourceCode(row.code, row.name);
+    if (row.code === code) continue;
+    if ("sqlite" in db)
+      await db.update(lite.feeds).set({ code }).where(eq(lite.feeds.id, row.id));
+    else await db.update(feeds).set({ code }).where(eq(feeds.id, row.id));
+  }
+}
+export async function visible(db: DB, id: number, management = false, admin = false) {
   if ("sqlite" in db) {
     const source = lite.feeds;
     const contains = (column: typeof source.grants | typeof source.disabled) =>
@@ -161,7 +182,8 @@ export function visible(db: DB, id: number, management = false, admin = false) {
           ),
         ),
       )
-      .orderBy(source.id);
+      .orderBy(source.id)
+      .then((rows) => rows.map(withSourceCode));
   }
   return db
     .select()
@@ -186,7 +208,8 @@ export function visible(db: DB, id: number, management = false, admin = false) {
         ),
       ),
     )
-    .orderBy(feeds.id);
+    .orderBy(feeds.id)
+    .then((rows) => rows.map(withSourceCode));
 }
 export async function seed(db: DB) {
   const members = ["admin", "lin", "alex", "river"].map((username, i) => ({
@@ -370,9 +393,13 @@ export async function replacePlatform(
   return updated.length === 1;
 }
 export function addFeed(db: DB, source: typeof feeds.$inferInsert) {
+  const row = {
+    ...source,
+    code: normalizeSourceCode(source.code, source.name),
+  };
   return "sqlite" in db
-    ? db.insert(lite.feeds).values(source).returning()
-    : db.insert(feeds).values(source).returning();
+    ? db.insert(lite.feeds).values(row).returning()
+    : db.insert(feeds).values(row).returning();
 }
 export function currentFeeds(db: DB, id?: number) {
   const table = "sqlite" in db ? lite.feeds : feeds;
@@ -380,10 +407,13 @@ export function currentFeeds(db: DB, id?: number) {
     isNull(table.removed),
     id === undefined ? eq(table.enabled, true) : eq(table.id, id),
   );
-  return "sqlite" in db
-    ? db.select().from(lite.feeds).where(where)
-    : db.select().from(feeds).where(where);
+  return (
+    "sqlite" in db
+      ? db.select().from(lite.feeds).where(where)
+      : db.select().from(feeds).where(where)
+  ).then((rows) => rows.map(withSourceCode));
 }
+export { backfillSourceCodes };
 export function changeFeed(
   db: DB,
   source: Feed,

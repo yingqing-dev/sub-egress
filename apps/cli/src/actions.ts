@@ -88,6 +88,7 @@ function sourceInfo(s: Workspace["sources"][number]) {
     remote,
     revision,
     downloadMode: s.downloadMode,
+    code: s.code,
   };
 }
 function nodeInfo(w: Workspace, n: Workspace["nodes"][number]) {
@@ -280,19 +281,25 @@ export async function online(input: Input) {
       return request("relay");
     case "relay hops":
     case "relay targets":
-    case "relay global": {
+    case "relay global":
+    case "relay premium": {
       const body =
         name === "relay hops"
           ? { hops: value }
           : name === "relay targets"
             ? { targets: value }
-            : ["enable", "disable"].includes(value)
-              ? { dynamicGlobal: value === "enable" }
-              : usage("请使用 enable 或 disable");
+            : name === "relay premium"
+              ? ["enable", "disable"].includes(value)
+                ? { relayPremium: value === "enable" }
+                : usage("请使用 enable 或 disable")
+              : ["enable", "disable"].includes(value)
+                ? { dynamicGlobal: value === "enable" }
+                : usage("请使用 enable 或 disable");
       const state = await request<{
         hops: string;
         targets: string;
         dynamicGlobal: boolean;
+        relayPremium: boolean;
       }>("admin/relay", "PATCH", body);
       const normalize = (raw: string) =>
         [
@@ -312,6 +319,11 @@ export async function online(input: Input) {
         state.dynamicGlobal !== (value === "enable")
       )
         throw new Failure(8, "VERIFY_FAILED", "动态全局开关与预期不符");
+      if (
+        name === "relay premium" &&
+        state.relayPremium !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "精选高级跳板组开关与预期不符");
       return state;
     }
     case "providers account": {
@@ -382,6 +394,7 @@ export async function online(input: Input) {
     return paginate(w.sources.map(sourceInfo), options);
   if (
     name === "sources set-mode" ||
+    name === "sources set-code" ||
     name === "sources show" ||
     name === "sources refresh" ||
     name === "sources probe"
@@ -389,6 +402,22 @@ export async function online(input: Input) {
     const id = integer(value, 1);
     const s = w.sources.find((x) => x.id === id);
     if (!s) usage("找不到指定来源");
+    if (name === "sources set-code") {
+      const code = (input.mode ?? "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{1,8}$/.test(code))
+        usage("来源编码须为 1 到 8 位大写字母或数字");
+      if (s.code === code) return { ...sourceInfo(s), changed: false };
+      await request("sources/" + id, "PUT", {
+        code,
+        revision: s.revision,
+      });
+      const latest = (
+        await request<Workspace>("workspace").catch(() => null)
+      )?.sources.find((x) => x.id === id);
+      if (!latest || latest.code !== code || latest.revision <= s.revision)
+        throw new Failure(8, "UNCERTAIN", "请重新查询来源编码");
+      return { ...sourceInfo(latest), changed: true };
+    }
     if (name === "sources set-mode") {
       const mode = downloadMode.safeParse(input.mode);
       if (!mode.success)

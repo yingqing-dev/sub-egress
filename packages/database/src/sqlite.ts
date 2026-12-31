@@ -2,12 +2,13 @@ import { syncSchema } from "./sync-schema";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
-import { sql } from "drizzle-orm";
-import type {
-  DownloadMode,
-  Workspace,
-  ProxyConfig,
-  SourceLink,
+import { eq, sql } from "drizzle-orm";
+import {
+  normalizeSourceCode,
+  type DownloadMode,
+  type Workspace,
+  type ProxyConfig,
+  type SourceLink,
 } from "@egress/contracts";
 
 const primary = () => integer().primaryKey({ autoIncrement: true });
@@ -60,6 +61,7 @@ export const feeds = sqliteTable("feeds", {
     .$type<DownloadMode>()
     .notNull()
     .default("direct-first"),
+  code: text().notNull().default(""),
   revision: integer().notNull().default(0),
   quota: json<{ used: number; total: number; expire?: number }>(),
 });
@@ -144,8 +146,23 @@ export function openSQLite(path: string, create: boolean) {
           client.exec(
             "ALTER TABLE feeds ADD COLUMN download_mode TEXT NOT NULL DEFAULT 'direct-first'",
           );
+        if (
+          !client
+            .query(
+              "SELECT 1 FROM pragma_table_info('feeds') WHERE name='code'",
+            )
+            .get()
+        )
+          client.exec(
+            "ALTER TABLE feeds ADD COLUMN code TEXT NOT NULL DEFAULT ''",
+          );
       })
       .immediate();
+    for (const row of db.select().from(feeds).all()) {
+      const code = normalizeSourceCode(row.code, row.name);
+      if (row.code !== code)
+        db.update(feeds).set({ code }).where(eq(feeds.id, row.id)).run();
+    }
     client.exec(syncSchema);
     const initialized = () => {
       const state = client

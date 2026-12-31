@@ -69,7 +69,9 @@ export function parse(args: string[]) {
   if (
     Object.keys(options).some((k) => !allowed.includes(k)) ||
     values.length !==
-      (name === "sources set-mode" ? 2 : Number(/^[A-Z]/.test(syntax)))
+      (name === "sources set-mode" || name === "sources set-code"
+        ? 2
+        : Number(/^[A-Z]/.test(syntax)))
   )
     usage(help(name));
   return { name, options, mode: values[1], value: values[0] ?? "" };

@@ -133,13 +133,37 @@ const countries: [string, RegExp, string][] = [
   ["BR", /巴西|\bbrazil\b/i, "🇧🇷"],
   ["AR", /阿根廷|\bargentina\b/i, "🇦🇷"],
   ["MX", /墨西哥|\bmexico\b/i, "🇲🇽"],
+  ["NL", /荷兰|\b(netherlands|holland|amsterdam)\b/i, "🇳🇱"],
+  ["CH", /瑞士|\b(switzerland|zurich)\b/i, "🇨🇭"],
+  ["SE", /瑞典|\b(sweden|stockholm)\b/i, "🇸🇪"],
+  ["NO", /挪威|\b(norway|oslo)\b/i, "🇳🇴"],
+  ["FI", /芬兰|\b(finland|helsinki)\b/i, "🇫🇮"],
+  ["PL", /波兰|\b(poland|warsaw)\b/i, "🇵🇱"],
+  ["IE", /爱尔兰|\b(ireland|dublin)\b/i, "🇮🇪"],
+  ["AT", /奥地利|\b(austria|vienna)\b/i, "🇦🇹"],
+  ["BE", /比利时|\b(belgium|brussels)\b/i, "🇧🇪"],
+  ["PT", /葡萄牙|\b(portugal|lisbon)\b/i, "🇵🇹"],
+  ["NZ", /新西兰|\b(new zealand|auckland)\b/i, "🇳🇿"],
+  ["ZA", /南非|\b(south africa|johannesburg)\b/i, "🇿🇦"],
+  ["UA", /乌克兰|\b(ukraine|kyiv|kiev)\b/i, "🇺🇦"],
+  ["IL", /以色列|\b(israel|tel aviv)\b/i, "🇮🇱"],
+  ["SA", /沙特|\b(saudi|riyadh)\b/i, "🇸🇦"],
+  ["EG", /埃及|\b(egypt|cairo)\b/i, "🇪🇬"],
+  ["PK", /巴基斯坦|\b(pakistan|karachi)\b/i, "🇵🇰"],
+  ["BD", /孟加拉|\b(bangladesh|dhaka)\b/i, "🇧🇩"],
+  ["KH", /柬埔寨|\b(cambodia|phnom penh)\b/i, "🇰🇭"],
+  ["LA", /老挝|\b(laos|vientiane)\b/i, "🇱🇦"],
+  ["MM", /缅甸|\b(myanmar|burma|yangon)\b/i, "🇲🇲"],
+  ["MO", /澳门|\b(macau|macao)\b/i, "🇲🇴"],
+  ["CN", /中国|大陆|\b(china|beijing|shanghai)\b/i, "🇨🇳"],
 ];
 export function country(name: string) {
-  const codes = name.toUpperCase().split(/[^A-Z]+/);
+  const bare = name.replace(/^\[[A-Za-z0-9]{1,8}\]\s*/, "");
+  const codes = bare.toUpperCase().split(/[^A-Z]+/);
   return (
-    countries.find(([, pattern]) => pattern.test(name))?.[0] ??
+    countries.find(([, pattern]) => pattern.test(bare))?.[0] ??
     countries.find(([code]) => codes.includes(code))?.[0] ??
-    countries.find(([, , flag]) => name.includes(flag))?.[0] ??
+    countries.find(([, , flag]) => bare.includes(flag))?.[0] ??
     "OTHER"
   );
 }
