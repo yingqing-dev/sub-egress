@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.1] - 2026-12-31
+
+- 账号没有精选高级节点时，`精选高级` 默认仍是主出站。目标跳板组只作为候选，不作为默认出口。
+
 ## [2.9.0] - 2026-12-31
 
 - 每个目标大区生成 `[中转·CODE]` 跳板测速组，具体 `⚡→` 副本只进入该组。对应手工大区可选测速组、跳板组和直连节点。`relayPremium` 默认开启，把目标跳板组挂进精选高级。跳板大区和目标大区继续互斥。

@@ -370,6 +370,7 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
     const premium = config["proxy-groups"].find(
       (g: any) => g.name === "精选高级",
     );
+    expect(premium.proxies[0]).toBe("[7897] 主出站");
     expect(premium.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
     const main = config["proxy-groups"].find((g: any) => g.name === "[7897] 主出站");
     expect(main.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
@@ -458,10 +459,48 @@ it("关闭 relayPremium 后精选高级不再挂载目标跳板组", () => {
   const jpRegion = config["proxy-groups"].find(
     (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
   );
+  expect(premium.proxies[0]).toBe("[7897] 主出站");
   expect(premium.proxies).not.toContain("[中转·日区] 🇯🇵 日本跳板优选");
   expect(jpRegion.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
   expect(jpRegion.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
     false,
+  );
+});
+
+it("有精选高级节点时默认仍走高级主备，跳板组排在其后", () => {
+  const config = parse(
+    build(
+      [
+        {
+          config: { ...base, type: "vless", name: "HK-Reality", country_code: "HK" },
+          premium: false,
+        },
+        {
+          config: { ...base, type: "anytls", name: "JP-01 A", country_code: "JP" },
+          premium: false,
+        },
+        {
+          config: {
+            ...base,
+            type: "anytls",
+            name: "RE-Home",
+            country_code: "JP",
+          },
+          premium: true,
+        },
+      ],
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+    ).body,
+  );
+  const premium = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "精选高级",
+  );
+  expect(premium.proxies[0]).toBe("[动态·精选高级] ⭐ 精选高级主备");
+  expect(premium.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
+  expect(premium.proxies.indexOf("[中转·日区] 🇯🇵 日本跳板优选")).toBeGreaterThan(
+    premium.proxies.indexOf("RE-Home"),
   );
 });
 

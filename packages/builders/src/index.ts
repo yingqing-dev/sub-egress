@@ -463,7 +463,8 @@ export function build(
         ...premiumRelay,
         mainName,
       ])
-    : uniqueStrings([...premiumRelay, mainName, ...portChoices]);
+    : uniqueStrings([mainName, ...premiumRelay, ...portChoices]);
+  // 无高级节点时默认主出站，跳板组只作候选。Without premium nodes, keep main as the default and list hop groups after it.
   const premiumGroup: ProxyGroup = {
     name: PREMIUM_GROUP,
     type: "select",
