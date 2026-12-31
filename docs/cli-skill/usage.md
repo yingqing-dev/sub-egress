@@ -55,6 +55,7 @@ sub-egress capabilities --profile work
 | 修改地区 | `regions enable TW`、`regions disable TW` | 管理员先预览，再执行 nextCommand |
 | 查看生成结果 | `subscription inspect --target flclash` | 支持 clash、flclash、stash、sing-box，base64 返回 supportsGroups=false |
 | 供应商分组 | `providers list`、`providers account disable` | 平台开关用 `providers enable/disable`。账号 `inherit` 跟随平台 |
+| 跳板与动态全局 | `relay list`、`relay hops HK,TW,SG,KR` | 目标大区用 `relay targets JP`。动态全局用 `relay global enable/disable`，默认关闭 |
 
 表中命令均以 `sub-egress` 开头。列表默认每页 50 条，最大 500 条。离线帮助用 `sub-egress help` 或 `sub-egress help regions enable`。
 

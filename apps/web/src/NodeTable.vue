@@ -15,7 +15,10 @@ import {
 import FieldSelect from "@egress/ui/FieldSelect.vue";
 import { regions, type Workspace } from "@egress/contracts";
 import { useSave } from "./state";
-const props = defineProps<{ nodes: Workspace["nodes"] }>();
+const props = defineProps<{
+  nodes: Workspace["nodes"];
+  dynamicGlobal?: boolean;
+}>();
 const region = ref(""),
   protocol = ref(""),
   source = ref(""),
@@ -95,7 +98,7 @@ const dynamicGroups = computed<DynamicGroup[]>(() => {
       tolerance: 50,
     });
   }
-  if (standard.length) {
+  if (props.dynamicGlobal && standard.length) {
     groups.push({
       name: "[动态·全局] 🌐 日常全网优选",
       type: "url-test",

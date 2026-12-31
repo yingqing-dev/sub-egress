@@ -87,6 +87,10 @@ export const commands = {
     "设置当前账号的供应商分组",
     "MODE",
   ),
+  "relay list": command("read", "查看跳板大区、目标大区和动态全局开关"),
+  "relay hops": command("platform", "设置跳板大区", "LIST"),
+  "relay targets": command("platform", "设置目标大区", "LIST"),
+  "relay global": command("platform", "开关动态全局测速组", "MODE"),
 };
 export type Command = keyof typeof commands;
 export const commandNames = Object.keys(commands) as Command[];

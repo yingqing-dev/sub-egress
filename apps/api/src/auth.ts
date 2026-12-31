@@ -144,6 +144,7 @@ function allowsApiKey(method: string, path: string) {
       path === "/api/capabilities" ||
       path === "/api/regions" ||
       path === "/api/providers" ||
+      path === "/api/relay" ||
       path === "/api/subscription/summary" ||
       path === "/api/workspace" ||
       path === "/api/routing" ||
@@ -153,7 +154,8 @@ function allowsApiKey(method: string, path: string) {
     return (
       path === "/api/admin/regions" ||
       path === "/api/providers" ||
-      path === "/api/admin/providers"
+      path === "/api/admin/providers" ||
+      path === "/api/admin/relay"
     );
   if (method === "PUT")
     return (

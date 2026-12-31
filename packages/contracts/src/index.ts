@@ -1,5 +1,6 @@
 export * from "./commands";
 export * from "./regions";
+import { regionCodes } from "./regions";
 import { z } from "zod";
 export const member = z.object({
   id: z.number(),
@@ -158,17 +159,30 @@ export const settings = z.object({
   rules: z.array(rule).max(1000),
   sourceGroups: z.boolean().optional(),
 });
-export const platform = z.object({
-  regions: z.string().max(200).optional(),
-  sourceGroups: z.boolean().optional(),
-  registration: z.boolean().optional(),
-  syncMinutes: z.number().int().min(5).max(1440).optional(),
-  pingMinutes: z.number().int().min(0).max(1440).optional(),
-  native: z.string().default(""),
-  interval: z.number().int().min(1).max(168),
-  target: z.enum(["clash", "stash", "sing-box", "base64"]),
-  rules: z.array(rule).max(1000),
-});
+export const platform = z
+  .object({
+    regions: z.string().max(200).optional(),
+    sourceGroups: z.boolean().optional(),
+    registration: z.boolean().optional(),
+    syncMinutes: z.number().int().min(5).max(1440).optional(),
+    pingMinutes: z.number().int().min(0).max(1440).optional(),
+    native: z.string().default(""),
+    interval: z.number().int().min(1).max(168),
+    target: z.enum(["clash", "stash", "sing-box", "base64"]),
+    rules: z.array(rule).max(1000),
+    relayHops: z.string().max(200).optional(),
+    relayTargets: z.string().max(200).optional(),
+    dynamicGlobal: z.boolean().optional(),
+  })
+  .refine(
+    (value) => {
+      const hops = new Set(regionCodes(value.relayHops ?? "HK,TW,SG,KR"));
+      return regionCodes(value.relayTargets ?? "JP").every(
+        (code) => !hops.has(code),
+      );
+    },
+    { message: "跳板大区和目标大区不能重叠" },
+  );
 export const personalProfile = z
   .object({
     displayName: z

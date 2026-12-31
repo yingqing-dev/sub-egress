@@ -1,11 +1,11 @@
 import type { Group, ProxyConfig, Rule } from "@egress/contracts";
 import { outbound } from "./protocol";
 import {
-  DYNAMIC_GLOBAL_GROUP,
   MANUAL_GROUP,
   PREMIUM_GROUP,
   extractDynamicGroups,
   extractRegionSelectors,
+  portRegionChoices,
   resolveRouteCandidates,
   uniqueStrings,
   type RuntimeNode,
@@ -32,6 +32,7 @@ export function buildSing(
   groups: Group[],
   port: number,
   regions: string,
+  dynamicGlobal = false,
 ) {
   const bindings = proxies.map((proxy) => ({
     proxy,
@@ -41,16 +42,18 @@ export function buildSing(
     .filter((node) => !node.premium)
     .map((node) => node.name);
   const premium = nodes.filter((node) => node.premium).map((node) => node.name);
-  const dynamic = extractDynamicGroups(nodes);
+  const dynamic = extractDynamicGroups(nodes, dynamicGlobal);
   const dynamicNames = dynamic.map((group) => group.name);
-  const standardDynamic = dynamic
-    .filter((group) => !group.premium)
-    .map((group) => group.name);
   const premiumDynamic = dynamic
     .filter((group) => group.premium)
     .map((group) => group.name);
   const regionSelectors = extractRegionSelectors(dynamic, regions);
   const regionNames = regionSelectors.map((group) => group.name);
+  const portChoices = portRegionChoices(
+    regionSelectors,
+    dynamic,
+    dynamicGlobal,
+  );
   const dynamicOutbounds = dynamic.map((group) => ({
     type: "urltest",
     tag: group.name,
@@ -65,16 +68,7 @@ export function buildSing(
     default: group.proxies[0],
   }));
   const proxyCandidates = standard.length
-    ? uniqueStrings([
-        ...(standardDynamic.includes(DYNAMIC_GLOBAL_GROUP)
-          ? [DYNAMIC_GLOBAL_GROUP]
-          : []),
-        ...regionNames,
-        ...standardDynamic,
-        ...standard,
-        ...premiumDynamic,
-        ...premium,
-      ])
+    ? portChoices
     : premium.length
       ? uniqueStrings([...premiumDynamic, ...premium])
       : ["direct"];
@@ -90,9 +84,6 @@ export function buildSing(
     ...regionNames,
     ...dynamicNames,
   ]);
-  const covered = new Set(
-    regionSelectors.map((group) => group.proxies[0]).filter(Boolean),
-  );
   const routeGroups = active.map((group) => {
     const target = group.default_target;
     const candidates =
@@ -105,10 +96,7 @@ export function buildSing(
             "PROXY",
             "PREMIUM",
             "direct",
-            [
-              ...regionNames,
-              ...standardDynamic.filter((name) => !covered.has(name)),
-            ],
+            portChoices,
           );
     return {
       type: "selector",

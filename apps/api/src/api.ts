@@ -109,6 +109,11 @@ export async function generateSubscription(
     platform.regions,
     inspect,
     sourceGroupsEnabled(platform.sourceGroups, user.settings.sourceGroups),
+    {
+      hops: platform.relayHops,
+      targets: platform.relayTargets,
+      dynamicGlobal: platform.dynamicGlobal === true,
+    },
   );
   return { sources, output };
 }

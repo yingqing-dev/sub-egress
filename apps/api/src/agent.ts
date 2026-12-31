@@ -8,7 +8,13 @@ import {
   type Workspace,
 } from "@egress/contracts";
 import { subscriptionOptions } from "@egress/core";
-import { sourceGroupsEnabled } from "@egress/builders";
+import {
+  DEFAULT_RELAY_HOPS,
+  DEFAULT_RELAY_TARGETS,
+  relayRegionList,
+  relayRegionsOverlap,
+  sourceGroupsEnabled,
+} from "@egress/builders";
 import {
   platformSnapshot,
   replacePlatform,
@@ -198,6 +204,59 @@ export function agentRoutes(
       ),
       scope: "platform",
     });
+  });
+  const relayState = (value: Workspace["platform"]) => {
+    const hops = relayRegionList(value.relayHops, DEFAULT_RELAY_HOPS);
+    const targets = relayRegionList(value.relayTargets, DEFAULT_RELAY_TARGETS);
+    return {
+      hops: hops.join(","),
+      targets: targets.join(","),
+      dynamicGlobal: value.dynamicGlobal === true,
+      scope: "platform" as const,
+    };
+  };
+  app.get("/api/relay", async (c) => {
+    const { value } = await platformSnapshot(db);
+    return c.json(relayState(value));
+  });
+  app.patch("/api/admin/relay", async (c) => {
+    if (c.get("account").role !== "admin") return c.text("无权限", 403);
+    const input = z
+      .object({
+        hops: z.string().max(200).optional(),
+        targets: z.string().max(200).optional(),
+        dynamicGlobal: z.boolean().optional(),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.text("跳板设置无效", 400);
+    const snapshot = await platformSnapshot(db);
+    const next = {
+      ...snapshot.value,
+      ...(input.data.hops !== undefined
+        ? { relayHops: relayRegionList(input.data.hops, DEFAULT_RELAY_HOPS).join(",") }
+        : {}),
+      ...(input.data.targets !== undefined
+        ? {
+            relayTargets: relayRegionList(
+              input.data.targets,
+              DEFAULT_RELAY_TARGETS,
+            ).join(","),
+          }
+        : {}),
+      ...(input.data.dynamicGlobal !== undefined
+        ? { dynamicGlobal: input.data.dynamicGlobal }
+        : {}),
+    };
+    const hops = relayRegionList(next.relayHops, DEFAULT_RELAY_HOPS);
+    const targets = relayRegionList(next.relayTargets, DEFAULT_RELAY_TARGETS);
+    if (!hops.length || !targets.length)
+      return c.text("跳板大区和目标大区不能为空", 400);
+    if (relayRegionsOverlap(hops, targets).length)
+      return c.text("跳板大区和目标大区不能重叠", 400);
+    if (!(await replacePlatform(db, snapshot.raw, next)))
+      return c.text("平台配置已更新，请核对最新内容后重新保存。", 412);
+    return c.json(relayState(next));
   });
   app.get("/api/subscription/summary", async (c) => {
     const target = c.req.query("target") ?? "clash";

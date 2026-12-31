@@ -269,6 +269,11 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     });
     expect((await run("providers account disable")).data.effective).toBe(false);
     expect((await run("providers account inherit")).data.account).toBe(null);
+    expect((await run("relay list")).data).toMatchObject({
+      hops: "HK,TW,SG,KR",
+      targets: "JP",
+      dynamicGlobal: false,
+    });
     const preview = await run("regions enable TW", 10);
     expect(preview.data.count).toBe(2);
     await run("regions disable TW --confirm " + preview.data.planId, 7);

@@ -33,6 +33,9 @@ const config = ref({
   pingMinutes: source.pingMinutes ?? 5,
   regions: source.regions ?? "JP",
   sourceGroups: source.sourceGroups ?? true,
+  relayHops: source.relayHops ?? "HK,TW,SG,KR",
+  relayTargets: source.relayTargets ?? "JP",
+  dynamicGlobal: source.dynamicGlobal ?? false,
 });
 const rules = ref<Rule[]>(cloneValue(source.rules));
 const feedback = ref<{ kind: "success" | "error"; text: string }>();
@@ -236,6 +239,49 @@ async function submit() {
             config.sourceGroups ? "开启" : "关闭"
           }}</span>
           <SwitchRoot aria-label="生成供应商分组" v-model="config.sourceGroups"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="formGrid three settingsFields">
+          <label class="field">
+            <span>跳板大区 <small>HK,TW,SG,KR</small></span>
+            <input
+              v-model="config.relayHops"
+              maxlength="200"
+              placeholder="HK,TW,SG,KR"
+              autocomplete="off"
+            />
+            <small class="hint">这些大区里的纯 TCP 节点可以进入跳板组。</small>
+          </label>
+          <label class="field">
+            <span>目标大区 <small>JP</small></span>
+            <input
+              v-model="config.relayTargets"
+              maxlength="200"
+              placeholder="JP"
+              autocomplete="off"
+            />
+            <small class="hint"
+              >这些大区会生成 ⚡→ 跳板副本，并放入对应手工大区。</small
+            >
+          </label>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>生成动态全局测速组</strong>
+            <small
+              >开启后生成 [动态·全局]，并允许端口组选用。默认关闭。当前{{
+                config.dynamicGlobal ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.dynamicGlobal ? 'green' : ''">{{
+            config.dynamicGlobal ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="生成动态全局测速组"
+            v-model="config.dynamicGlobal"
             ><SwitchThumb
           /></SwitchRoot>
         </div>

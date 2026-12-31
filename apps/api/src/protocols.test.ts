@@ -357,29 +357,33 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       "⚡→ JP-01 A",
     ]);
     const main = config["proxy-groups"].find((g: any) => g.name === "[7897] 主出站");
-    expect(main.proxies.slice(0, 2)).toEqual([
-      "⚡→ JP 原生真家宽 · AnyTLS",
-      "⚡→ JP-01 A",
-    ]);
+    expect(main.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
+      false,
+    );
+    expect(main.proxies).toContain("[地区·日区] 🇯🇵 日本节点");
+    expect(main.proxies).not.toContain("[动态·日区] 🇯🇵 日本最佳低延迟");
+    expect(main.proxies).not.toContain("JP-01 A");
     const terminal = config["proxy-groups"].find(
       (g: any) => g.name === "[7898] 副出站",
     );
     if (client === "stash") expect(terminal).toBeUndefined();
-    else
-      expect(terminal.proxies.slice(0, 2)).toEqual([
-        "⚡→ JP 原生真家宽 · AnyTLS",
-        "⚡→ JP-01 A",
-      ]);
+    else {
+      expect(
+        terminal.proxies.some((name: string) => name.startsWith("⚡→ ")),
+      ).toBe(false);
+      expect(terminal.proxies).toContain("[地区·日区] 🇯🇵 日本节点");
+    }
 
-    const dynamicGlobal = config["proxy-groups"].find(
-      (g: any) => g.name === "[动态·全局] 🌐 日常全网优选",
-    );
+    expect(
+      config["proxy-groups"].some(
+        (g: any) => g.name === "[动态·全局] 🌐 日常全网优选",
+      ),
+    ).toBe(false);
     const dynamicJp = config["proxy-groups"].find(
       (g: any) => g.name === "[动态·日区] 🇯🇵 日本最佳低延迟",
     );
     for (const name of ["⚡→ JP 原生真家宽 · AnyTLS", "⚡→ JP-01 A"]) {
       expect(relay.proxies.includes(name)).toBe(false);
-      expect(dynamicGlobal.proxies.includes(name)).toBe(false);
       expect(dynamicJp.proxies.includes(name)).toBe(false);
     }
   }

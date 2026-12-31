@@ -59,9 +59,24 @@ const heroSub = computed(() => {
   return `可用率 ${healthRatio.value}% · 主/副端口 ${props.model.settings.port} / ${props.model.settings.terminal ?? 7898} · 每 ${props.model.platform.interval}h 自动刷新。`;
 });
 
-// 与 @egress/builders 中 groups.ts 的亚洲近邻纯净 TCP 跳板规则保持一致
-const RELAY_REGIONS = new Set(["HK", "TW", "SG", "KR"]);
+// 与订阅生成使用同一套跳板大区、目标大区和纯 TCP 筛选。Same hop/target filters as subscription build.
 const RELAY_TCP_TYPES = new Set(["anytls", "vless", "vmess", "trojan", "ss"]);
+function regionList(configured: string | undefined, fallback: string) {
+  return [
+    ...new Set(
+      (configured?.trim() ? configured : fallback)
+        .toUpperCase()
+        .split(/[,\s，]+/)
+        .filter(Boolean),
+    ),
+  ];
+}
+const relayHopRegions = computed(() =>
+  regionList(props.model.platform.relayHops, "HK,TW,SG,KR"),
+);
+const relayTargetRegions = computed(() =>
+  regionList(props.model.platform.relayTargets, "JP"),
+);
 function isCleanTcpNode(node: Workspace["nodes"][number]) {
   if (node.manual || node.dialer) return false;
   if (/cdn|xhttp/i.test(node.name)) return false;
@@ -69,12 +84,18 @@ function isCleanTcpNode(node: Workspace["nodes"][number]) {
 }
 const relayJumpNodes = computed(() =>
   props.model.nodes.filter(
-    (n) => !n.premium && RELAY_REGIONS.has(n.region) && isCleanTcpNode(n),
+    (n) =>
+      !n.premium &&
+      relayHopRegions.value.includes(n.region) &&
+      isCleanTcpNode(n),
   ),
 );
 const relayJpTargets = computed(() =>
   props.model.nodes.filter(
-    (n) => !n.premium && n.region === "JP" && isCleanTcpNode(n),
+    (n) =>
+      !n.premium &&
+      relayTargetRegions.value.includes(n.region) &&
+      isCleanTcpNode(n),
   ),
 );
 const relayActive = computed(
@@ -82,7 +103,7 @@ const relayActive = computed(
 );
 const relayRegionsText = computed(() => {
   const codes = [...new Set(relayJumpNodes.value.map((n) => n.region))].sort();
-  return codes.length ? codes.join(" · ") : "HK · TW · SG · KR";
+  return codes.length ? codes.join(" · ") : relayHopRegions.value.join(" · ");
 });
 const tcpCount = computed(
   () =>

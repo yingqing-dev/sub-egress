@@ -19,15 +19,28 @@ import {
   extractSourceGroups,
   extractSourceSelectors,
   sourceGroupsEnabled,
-  isCleanTcpNode,
+  isRelayTargetCandidate,
   resolveRouteCandidates,
   uniqueStrings,
+  portRegionChoices,
+  ensureTargetSelectors,
+  relayRegionList,
+  relayRegionsOverlap,
+  DEFAULT_RELAY_HOPS,
+  DEFAULT_RELAY_TARGETS,
   type ProxyGroup,
   type RuntimeNode,
 } from "./groups";
 import { buildSing } from "./sing";
 export { compile, RULES };
-export { HOP_PREFIX, sourceGroupsEnabled };
+export {
+  HOP_PREFIX,
+  sourceGroupsEnabled,
+  DEFAULT_RELAY_HOPS,
+  DEFAULT_RELAY_TARGETS,
+  relayRegionList,
+  relayRegionsOverlap,
+};
 export function displayProxyName(proxy: { name?: unknown; hop?: unknown }) {
   const name = String(proxy.name ?? "");
   return proxy.hop === "relay" && !name.startsWith(HOP_PREFIX)
@@ -151,8 +164,19 @@ export function build(
     groups: { name: string; type: string; proxies: string[] }[],
   ) => void,
   sourceGroups = true,
+  relay: {
+    hops?: string;
+    targets?: string;
+    dynamicGlobal?: boolean;
+  } = {},
 ) {
   const stash = options.client === "stash";
+  const hopRegions = relayRegionList(relay.hops, DEFAULT_RELAY_HOPS);
+  const targetRegions = relayRegionList(
+    relay.targets,
+    DEFAULT_RELAY_TARGETS,
+  ).filter((code) => !relayRegionsOverlap(hopRegions, [code]).length);
+  const dynamicGlobal = relay.dynamicGlobal === true;
   const mainName = "[" + port + "] 主出站",
     terminalName = "[" + terminal + "] 副出站";
   if (!entries.length && options.format === "clash") {
@@ -318,6 +342,7 @@ export function build(
       groups,
       port,
       regions,
+      dynamicGlobal,
     );
     inspect?.(
       config.outbounds.flatMap((o) =>
@@ -344,27 +369,24 @@ export function build(
   const manual = runtime
     .filter((node) => node.manual && !node.dialer)
     .map((node) => node.name);
-  const dynamic = extractDynamicGroups(runtime);
+  const dynamic = extractDynamicGroups(runtime, dynamicGlobal);
   const sources = sourceGroups ? extractSourceGroups(runtime) : [];
   const sourceSelectors = extractSourceSelectors(sources);
-  const regional = extractRegionSelectors(dynamic, regions);
-  const relayGroup = extractRelayGroup(proxies, runtime);
+  const relayGroup = extractRelayGroup(proxies, runtime, hopRegions);
   const relayNames: string[] = [];
+  const relayNamesByCountry = new Map<string, string[]>();
   if (relayGroup) {
-    const jpTargets = proxies
+    const targets = proxies
       .map((proxy, index) => ({ proxy, node: runtime[index]! }))
-      .filter(
-        ({ proxy, node }) =>
-          !node.premium &&
-          node.country === "JP" &&
-          isCleanTcpNode(proxy, node),
+      .filter(({ proxy, node }) =>
+        isRelayTargetCandidate(proxy, node, targetRegions),
       )
       .sort((a, b) => {
         const rank = (name: string) =>
           /家宽|原生/.test(name) ? 0 : /AnyTLS|\bA\b/.test(name) ? 1 : 2;
         return rank(a.node.name) - rank(b.node.name);
       });
-    for (const { proxy, node } of jpTargets) {
+    for (const { proxy, node } of targets) {
       let clonedName = `${RELAY_PREFIX}${node.name}`;
       let suffix = 1;
       while (used.has(clonedName))
@@ -376,53 +398,34 @@ export function build(
         "dialer-proxy": RELAY_GROUP,
       });
       relayNames.push(clonedName);
+      const list = relayNamesByCountry.get(node.country) ?? [];
+      list.push(clonedName);
+      relayNamesByCountry.set(node.country, list);
     }
   }
-  const jpRelayNames = relayNames.length ? relayNames : [];
-  if (jpRelayNames.length) {
-    for (const group of regional) {
-      if (group.name.startsWith("[地区·日区]")) {
-        group.proxies = uniqueStrings([...jpRelayNames, ...group.proxies]);
-      }
-    }
+  const regional = ensureTargetSelectors(
+    extractRegionSelectors(dynamic, regions),
+    dynamic,
+    targetRegions,
+  );
+  // 跳板副本只进入对应目标大区的手工组。Relay clones stay in the matching manual region selector.
+  for (const group of regional) {
+    const clones = group.country
+      ? (relayNamesByCountry.get(group.country) ?? [])
+      : [];
+    if (clones.length)
+      group.proxies = uniqueStrings([...clones, ...group.proxies]);
   }
-  const standardDynamic = dynamic
-    .filter((group) => !group.premium)
-    .map((group) => group.name);
   const premiumDynamic = dynamic
     .filter((group) => group.premium)
     .map((group) => group.name);
-  const standardSources = sourceSelectors.map((group) => group.name);
-  const premiumSources: string[] = [];
-  const standardSourceAutos = sources
-    .filter((group) => !group.premium)
-    .map((group) => group.name);
-  const premiumSourceAutos = sources
-    .filter((group) => group.premium)
-    .map((group) => group.name);
-  const regionNames = regional.map((group) => group.name);
+  const portChoices = portRegionChoices(regional, dynamic, dynamicGlobal);
   const mainCandidates = standard.length
-    ? uniqueStrings([
-        ...jpRelayNames,
-        ...(standardDynamic.includes(DYNAMIC_GLOBAL_GROUP)
-          ? [DYNAMIC_GLOBAL_GROUP]
-          : []),
-        ...standardSources,
-        ...standardSourceAutos,
-        ...regionNames,
-        ...standardDynamic,
-        ...standard,
-        ...premiumDynamic,
-        ...premiumSources,
-        ...premiumSourceAutos,
-        ...premium,
-      ])
+    ? portChoices
     : uniqueStrings([
         ...(premiumDynamic.includes(DYNAMIC_PREMIUM_GROUP)
           ? [DYNAMIC_PREMIUM_GROUP]
           : []),
-        ...premiumSources,
-        ...premiumSourceAutos,
         ...premiumDynamic,
         ...premium,
       ]);
@@ -434,43 +437,18 @@ export function build(
   const premiumCandidates = premium.length
     ? uniqueStrings([
         ...premiumDynamic,
-        ...premiumSources,
-        ...premiumSourceAutos,
         ...premium,
         mainName,
       ])
-    : uniqueStrings([
-        mainName,
-        ...standardDynamic,
-        ...standardSources,
-        ...standardSourceAutos,
-        ...standard,
-      ]);
+    : uniqueStrings([mainName, ...portChoices]);
   const premiumGroup: ProxyGroup = {
     name: PREMIUM_GROUP,
     type: "select",
     proxies: premiumCandidates.length ? premiumCandidates : ["DIRECT"],
   };
   const terminalCandidates = standard.length
-    ? uniqueStrings([
-        ...jpRelayNames,
-        ...(dynamic.some((group) => group.country === "JP" && !group.premium)
-          ? [
-              dynamic.find((group) => group.country === "JP" && !group.premium)!
-                .name,
-            ]
-          : []),
-        ...standardSources,
-        ...standardSourceAutos,
-        ...standardDynamic,
-        ...standard,
-      ])
-    : uniqueStrings([
-        ...premiumSources,
-        ...premiumSourceAutos,
-        ...premiumDynamic,
-        ...premium,
-      ]);
+    ? portChoices
+    : uniqueStrings([...premiumDynamic, ...premium]);
   const terminalGroup: ProxyGroup = {
     name: terminalName,
     type: "select",
@@ -483,10 +461,7 @@ export function build(
       mainName,
       PREMIUM_GROUP,
       terminalName,
-      ...regionNames,
-      ...standardDynamic,
-      ...standardSources,
-      ...standardSourceAutos,
+      ...portChoices,
       "DIRECT",
     ]),
   };
@@ -503,22 +478,11 @@ export function build(
     mainName,
     PREMIUM_GROUP,
     ...(stash ? [] : [terminalName]),
-    ...regionNames,
-    ...standardDynamic,
-    ...standardSources,
-    ...standardSourceAutos,
+    ...portChoices,
     ...premiumDynamic,
-    ...premiumSources,
-    ...premiumSourceAutos,
     ...(manual.length ? [MANUAL_GROUP] : []),
   ]);
-  const covered = new Set(
-    regional.map((group) => group.proxies[0]).filter(Boolean),
-  );
-  const extra = [
-    ...regionNames,
-    ...standardDynamic.filter((name) => !covered.has(name)),
-  ];
+  const extra = portChoices;
   const routeSelectors: ProxyGroup[] = active.map((group) => {
     const target = group.default_target;
     const candidates =
@@ -569,7 +533,7 @@ export function build(
     ...sourceSelectors,
     ...sources,
     ...dynamic,
-    ...(relayGroup && jpRelayNames.length ? [relayGroup] : []),
+    ...(relayGroup && relayNames.length ? [relayGroup] : []),
   ].map(groupOutput);
   inspect?.(proxyGroups);
   const fakeIpFilter = [

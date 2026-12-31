@@ -276,6 +276,44 @@ export async function online(input: Input) {
         throw new Failure(8, "VERIFY_FAILED", "平台供应商分组与预期不符");
       return state;
     }
+    case "relay list":
+      return request("relay");
+    case "relay hops":
+    case "relay targets":
+    case "relay global": {
+      const body =
+        name === "relay hops"
+          ? { hops: value }
+          : name === "relay targets"
+            ? { targets: value }
+            : ["enable", "disable"].includes(value)
+              ? { dynamicGlobal: value === "enable" }
+              : usage("请使用 enable 或 disable");
+      const state = await request<{
+        hops: string;
+        targets: string;
+        dynamicGlobal: boolean;
+      }>("admin/relay", "PATCH", body);
+      const normalize = (raw: string) =>
+        [
+          ...new Set(
+            raw
+              .toUpperCase()
+              .split(/[,\s，]+/)
+              .filter(Boolean),
+          ),
+        ].join(",");
+      if (name === "relay hops" && state.hops !== normalize(value))
+        throw new Failure(8, "VERIFY_FAILED", "跳板大区与预期不符");
+      if (name === "relay targets" && state.targets !== normalize(value))
+        throw new Failure(8, "VERIFY_FAILED", "目标大区与预期不符");
+      if (
+        name === "relay global" &&
+        state.dynamicGlobal !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "动态全局开关与预期不符");
+      return state;
+    }
     case "providers account": {
       if (!["enable", "disable", "inherit"].includes(value))
         usage("请使用 enable、disable 或 inherit");

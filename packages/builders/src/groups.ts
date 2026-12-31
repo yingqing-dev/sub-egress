@@ -24,6 +24,7 @@ export type ProxyGroup = {
   url?: string;
   interval?: number;
   tolerance?: number;
+  country?: string;
 };
 
 export type DynamicGroup = ProxyGroup & {
@@ -51,7 +52,43 @@ function residentialOrder(names: string[]) {
     );
   });
 }
-export function extractDynamicGroups(nodes: RuntimeNode[]): DynamicGroup[] {
+export const DEFAULT_RELAY_HOPS = "HK,TW,SG,KR";
+export const DEFAULT_RELAY_TARGETS = "JP";
+export const RELAY_TCP_TYPES = new Set([
+  "anytls",
+  "vless",
+  "vmess",
+  "trojan",
+  "ss",
+]);
+
+export function relayRegionList(
+  configured: string | undefined,
+  fallback: string,
+) {
+  return regionCodes(configured?.trim() ? configured : fallback);
+}
+
+export function relayRegionsOverlap(hops: string[], targets: string[]) {
+  const hopSet = new Set(hops);
+  return targets.filter((code) => hopSet.has(code));
+}
+
+function dynamicRegionMeta(code: string) {
+  return (
+    regions.find((region) => region.code === code) ?? {
+      code,
+      flag: "",
+      short: code,
+      label: code + "最佳低延迟",
+    }
+  );
+}
+
+export function extractDynamicGroups(
+  nodes: RuntimeNode[],
+  dynamicGlobal = false,
+): DynamicGroup[] {
   const standard = nodes.filter(
     (node) => !node.premium && !node.manual && !node.dialer,
   );
@@ -59,13 +96,23 @@ export function extractDynamicGroups(nodes: RuntimeNode[]): DynamicGroup[] {
     (node) => node.premium && !node.manual && !node.dialer,
   );
   const groups: DynamicGroup[] = [];
-  for (const region of regions) {
+  const codes = [
+    ...regions.map((region) => region.code),
+    ...standard
+      .map((node) => node.country)
+      .filter((code) => code && !regions.some((region) => region.code === code)),
+  ];
+  for (const code of [...new Set(codes)]) {
+    const region = dynamicRegionMeta(code);
     const names = standard
       .filter((node) => node.country === region.code)
       .map((node) => node.name);
     if (!names.length) continue;
     groups.push({
-      name: `[动态·${region.short}] ${region.flag} ${region.label}`,
+      name: `[动态·${region.short}] ${region.flag} ${region.label}`.replace(
+        /\s+/g,
+        " ",
+      ),
       type: "url-test",
       proxies: names,
       url: CHECK_URL,
@@ -86,7 +133,8 @@ export function extractDynamicGroups(nodes: RuntimeNode[]): DynamicGroup[] {
       premium: true,
     });
   }
-  if (standard.length) {
+  // 动态全局默认关闭，避免端口组再出现一份全节点测速。Global url-test stays off unless enabled.
+  if (dynamicGlobal && standard.length) {
     groups.push({
       name: DYNAMIC_GLOBAL_GROUP,
       type: "url-test",
@@ -178,6 +226,7 @@ export function extractRegionSelectors(
       name: selectorName(region),
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
+      country: region.code,
     });
   }
   return selectors;
@@ -204,9 +253,6 @@ export function resolveRouteCandidates(
   return uniqueStrings(candidates);
 }
 
-const RELAY_REGIONS = new Set(["HK", "TW", "SG", "KR"]);
-const RELAY_TCP_TYPES = new Set(["anytls", "vless", "vmess", "trojan", "ss"]);
-
 export function isCleanTcpNode(
   proxy: { name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown },
   node: RuntimeNode,
@@ -222,17 +268,45 @@ export function isCleanTcpNode(
   return RELAY_TCP_TYPES.has(type);
 }
 
+// 大区筛选：节点名称地区是否落在配置的跳板/目标大区。Region membership uses stored country_code.
+export function inRelayRegions(country: string, allowed: string[]) {
+  return allowed.includes(country);
+}
+
+export function isRelayHopCandidate(
+  proxy: { name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown },
+  node: RuntimeNode,
+  hopRegions: string[],
+) {
+  return (
+    !node.premium &&
+    inRelayRegions(node.country, hopRegions) &&
+    isCleanTcpNode(proxy, node)
+  );
+}
+
+export function isRelayTargetCandidate(
+  proxy: { name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown },
+  node: RuntimeNode,
+  targetRegions: string[],
+) {
+  return (
+    !node.premium &&
+    inRelayRegions(node.country, targetRegions) &&
+    isCleanTcpNode(proxy, node)
+  );
+}
+
 export function extractRelayGroup(
   proxies: Array<{ name?: unknown; type?: unknown; network?: unknown; [key: string]: unknown }>,
   runtime: RuntimeNode[],
+  hopRegions = relayRegionList(undefined, DEFAULT_RELAY_HOPS),
 ): ProxyGroup | null {
   const candidates: string[] = [];
   for (let i = 0; i < proxies.length; i++) {
     const proxy = proxies[i]!;
     const node = runtime[i]!;
-    if (node.premium) continue;
-    if (!RELAY_REGIONS.has(node.country)) continue;
-    if (!isCleanTcpNode(proxy, node)) continue;
+    if (!isRelayHopCandidate(proxy, node, hopRegions)) continue;
     candidates.push(node.name);
   }
   const unique = uniqueStrings(candidates);
@@ -245,4 +319,59 @@ export function extractRelayGroup(
     interval: 180,
     tolerance: 100,
   };
+}
+
+export function ensureTargetSelectors(
+  regional: ProxyGroup[],
+  dynamic: DynamicGroup[],
+  targetRegions: string[],
+): ProxyGroup[] {
+  const selectors = [...regional];
+  for (const code of targetRegions) {
+    if (selectors.some((group) => group.country === code)) continue;
+    const dynamicGroup = dynamic.find(
+      (group) => !group.premium && group.country === code,
+    );
+    if (!dynamicGroup?.proxies.length) continue;
+    const region = dynamicRegionMeta(code);
+    selectors.push({
+      name: regions.some((item) => item.code === code)
+        ? selectorName(region)
+        : `[地区·${region.short}] ${region.label.replace(/最佳低延迟$/, "节点")}`,
+      type: "select",
+      proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
+      country: code,
+    });
+  }
+  return selectors;
+}
+
+// 端口组只保留手工大区和未被手工大区覆盖的测速大区。Port groups list region selectors only.
+export function portRegionChoices(
+  regional: ProxyGroup[],
+  dynamic: DynamicGroup[],
+  dynamicGlobal = false,
+) {
+  const covered = new Set(
+    regional.flatMap((group) =>
+      group.proxies.filter((name) =>
+        dynamic.some((item) => item.name === name),
+      ),
+    ),
+  );
+  return uniqueStrings([
+    ...(dynamicGlobal &&
+    dynamic.some((group) => group.name === DYNAMIC_GLOBAL_GROUP)
+      ? [DYNAMIC_GLOBAL_GROUP]
+      : []),
+    ...regional.map((group) => group.name),
+    ...dynamic
+      .filter(
+        (group) =>
+          !group.premium &&
+          group.name !== DYNAMIC_GLOBAL_GROUP &&
+          !covered.has(group.name),
+      )
+      .map((group) => group.name),
+  ]);
 }
