@@ -47,6 +47,7 @@ import {
   displayProxyName,
   RULES,
   sourceGroupsEnabled,
+  relayManualEnabled,
 } from "@egress/builders";
 import type { sharing } from "./sharing";
 import { iconRoutes } from "./icons";
@@ -120,6 +121,10 @@ export async function generateSubscription(
       premium: platform.relayPremium !== false,
       groupNameFlags: platform.groupNameFlags === true,
       nodeNameFlags: platform.nodeNameFlags === true,
+      relayManual: relayManualEnabled(
+        platform.relayManual,
+        user.settings.relayManual,
+      ),
       origin,
     },
   );

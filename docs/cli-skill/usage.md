@@ -55,7 +55,7 @@ sub-egress capabilities --profile work
 | 修改地区 | `regions enable TW`、`regions disable TW` | 管理员先预览，再执行 nextCommand |
 | 查看生成结果 | `subscription inspect --target flclash` | 支持 clash、flclash、stash、sing-box，base64 返回 supportsGroups=false |
 | 供应商分组 | `providers list`、`providers account disable` | 平台开关用 `providers enable/disable`。账号 `inherit` 跟随平台 |
-| 跳板与动态全局 | `relay list`、`relay hops HK,TW,SG,KR` | 目标大区用 `relay targets JP`。两组必须互斥。动态全局用 `relay global enable/disable`，默认关闭。精选高级跳板组用 `relay premium enable/disable`，默认开启 |
+| 跳板与动态全局 | `relay list`、`relay hops HK,TW,SG,KR` | 目标大区用 `relay targets JP`。两组必须互斥。动态全局用 `relay global enable/disable`，默认关闭。精选高级跳板组用 `relay premium enable/disable`，默认开启。`[中转·CODE]` 默认手工选择，平台用 `relay manual enable/disable`，账号用 `relay account manual/auto/inherit`。中间跳板池保持自动测速 |
 | 来源编码 | `sources list`、`sources set-code 3 SD` | 节点显示名使用该编码；创建时可留空自动推断 |
 | 名称国旗 | `flags list`、`flags groups disable` | 节点国旗用 `flags nodes enable/disable`。默认都关闭 |
 

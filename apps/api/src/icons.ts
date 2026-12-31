@@ -9,6 +9,7 @@ const files = new Set([
   "global.png",
   "relay.png",
   "ai.png",
+  "company.png",
 ]);
 
 function iconPath(name: string) {

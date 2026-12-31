@@ -330,7 +330,13 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
       relayPremium: true,
       groupNameFlags: false,
       nodeNameFlags: false,
+      relayManual: true,
     });
+    expect((await run("relay account manual")).data.effective).toBe(true);
+    expect((await run("relay account auto")).data.effective).toBe(false);
+    expect((await run("relay account inherit")).data.account).toBe(null);
+    expect((await run("relay manual disable")).data.relayManual).toBe(false);
+    expect((await run("relay manual enable")).data.relayManual).toBe(true);
     expect((await run("flags list")).data.groupNameFlags).toBe(false);
     expect((await run("flags groups enable")).data.groupNameFlags).toBe(true);
     expect((await run("flags groups disable")).data.groupNameFlags).toBe(false);

@@ -33,6 +33,13 @@ const sourceGroupsEffective = computed(
     props.model.platform.sourceGroups ??
     true,
 );
+const relayManualBusy = ref(false);
+const relayManualEffective = computed(
+  () =>
+    props.model.settings.relayManual ??
+    props.model.platform.relayManual ??
+    true,
+);
 async function setSourceGroups(mode: "enable" | "disable" | "inherit") {
   sourceGroupsBusy.value = true;
   try {
@@ -55,6 +62,30 @@ async function setSourceGroups(mode: "enable" | "disable" | "inherit") {
     );
   } finally {
     sourceGroupsBusy.value = false;
+  }
+}
+async function setRelayManual(mode: "manual" | "auto" | "inherit") {
+  relayManualBusy.value = true;
+  try {
+    const next = { ...props.model.settings };
+    if (mode === "inherit") delete next.relayManual;
+    else next.relayManual = mode === "manual";
+    await request("settings", "PUT", next);
+    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
+    message(
+      mode === "inherit"
+        ? "跳板组选择方式已改为跟随平台。"
+        : mode === "manual"
+          ? "当前账号已改为手工选择目标跳板组。"
+          : "当前账号已改为自动测速目标跳板组。",
+    );
+  } catch (error) {
+    message(
+      error instanceof Error ? error.message : "跳板组选择方式设置失败",
+      "error",
+    );
+  } finally {
+    relayManualBusy.value = false;
   }
 }
 const clients = [
@@ -439,6 +470,42 @@ async function toggleFullUrl() {
                 class="clientOption"
                 :disabled="sourceGroupsBusy"
                 @click="setSourceGroups('inherit')"
+              >
+                跟随平台
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <span>当前账号目标跳板组</span>
+            <small class="hint"
+              >{{
+                model.settings.relayManual === undefined
+                  ? "跟随平台"
+                  : "已单独设置"
+              }}，当前{{ relayManualEffective ? "手工选择" : "自动测速" }}。手工选择后可在 [中转·CODE] 里指定落地出口。中间跳板池仍自动测速。</small
+            >
+            <div class="clientGrid">
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="relayManualBusy"
+                @click="setRelayManual('manual')"
+              >
+                手工选择
+              </button>
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="relayManualBusy"
+                @click="setRelayManual('auto')"
+              >
+                自动测速
+              </button>
+              <button
+                type="button"
+                class="clientOption"
+                :disabled="relayManualBusy"
+                @click="setRelayManual('inherit')"
               >
                 跟随平台
               </button>

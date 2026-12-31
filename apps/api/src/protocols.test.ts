@@ -375,7 +375,7 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
     const jpRelay = config["proxy-groups"].find(
       (g: any) => g.name === "[中转·日区] 日本跳板优选",
     );
-    expect(jpRelay.type).toBe("url-test");
+    expect(jpRelay.type).toBe("select");
     expect(jpRelay.proxies).toEqual([
       "⚡→ JP 原生真家宽 · AnyTLS",
       "⚡→ JP-01 A",
@@ -581,6 +581,37 @@ it("默认去掉节点国旗，开启后保留；系统组带图标", () => {
       (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
     ),
   ).toBe(true);
+});
+
+it("关闭目标跳板组手工选择后恢复自动测速", () => {
+  const config = parse(
+    build(
+      [
+        { ...base, type: "vless", name: "HK-Reality", country_code: "HK" },
+        { ...base, type: "anytls", name: "JP-01 A", country_code: "JP" },
+      ].map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [],
+      "",
+      7898,
+      "JP",
+      undefined,
+      true,
+      { relayManual: false },
+    ).body,
+  );
+  const hop = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[中转] 🚀 亚洲近邻TCP跳板",
+  );
+  expect(hop.type).toBe("url-test");
+  const relay = config["proxy-groups"].find(
+    (g: { name: string }) => g.name === "[中转·日区] 日本跳板优选",
+  );
+  expect(relay.type).toBe("url-test");
+  expect(relay.interval).toBe(300);
+  expect(relay.tolerance).toBe(50);
 });
 
 it("无亚洲近邻 TCP 跳板时不生成空跳板组", () => {

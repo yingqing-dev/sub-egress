@@ -10,7 +10,7 @@ nodes list 的 hop 为 direct、relay 或 unknown。relay 表示入口地区与�
 
 providers list 查看平台和当前账号的供应商分组开关。providers enable / disable 修改平台开关，仅管理员可用。providers account enable|disable|inherit 设置当前账号；inherit 表示跟随平台。关闭后订阅不再生成供应商自动组和手工组。
 
-relay list 查看跳板大区、目标大区、动态全局开关和精选高级跳板组开关。默认跳板大区 HK,TW,SG,KR，目标大区 JP，动态全局关闭，精选高级挂载目标跳板组开启。relay hops LIST、relay targets LIST、relay global enable|disable、relay premium enable|disable 修改平台配置，仅管理员可用。跳板大区和目标大区必须互斥，不能重叠。端口组只包含手工大区和未被手工大区覆盖的测速大区。每个目标大区生成 [中转·CODE] 跳板测速组，具体 ⚡→ 副本只进入该组；对应手工大区可选测速组、跳板组和直连节点。
+relay list 查看跳板大区、目标大区、动态全局开关、精选高级跳板组开关和目标跳板组选择方式。默认跳板大区 HK,TW,SG,KR，目标大区 JP，动态全局关闭，精选高级挂载目标跳板组开启，[中转·CODE] 默认手工选择。relay hops LIST、relay targets LIST、relay global enable|disable、relay premium enable|disable、relay manual enable|disable 修改平台配置，仅管理员可用。relay account manual|auto|inherit 设置当前账号；inherit 表示跟随平台。手工选择时 [中转·CODE] 为 select，可指定落地出口；自动测速时该组为 url-test。中间 [中转] 跳板池始终自动测速。跳板大区和目标大区必须互斥，不能重叠。端口组只包含手工大区和未被手工大区覆盖的测速大区。每个目标大区生成 [中转·CODE] 组，具体 ⚡→ 副本只进入该组；对应手工大区可选测速组、跳板组和直连节点。
 
 flags list 查看策略组和节点名称中的国旗开关，默认都关闭。flags groups enable|disable、flags nodes enable|disable 修改平台配置，仅管理员可用。关闭后名称不再带国旗 emoji，地区组仍保留国旗图标。
 

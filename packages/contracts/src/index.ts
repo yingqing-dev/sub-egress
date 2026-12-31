@@ -159,6 +159,7 @@ export const settings = z.object({
   port: z.number().int().min(1).max(65535),
   rules: z.array(rule).max(1000),
   sourceGroups: z.boolean().optional(),
+  relayManual: z.boolean().optional(),
 });
 export const platform = z
   .object({
@@ -177,6 +178,7 @@ export const platform = z
     relayPremium: z.boolean().optional(),
     groupNameFlags: z.boolean().optional(),
     nodeNameFlags: z.boolean().optional(),
+    relayManual: z.boolean().optional(),
   })
   .refine(
     (value) => {

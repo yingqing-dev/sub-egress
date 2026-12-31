@@ -154,6 +154,7 @@ function allowsApiKey(method: string, path: string) {
     return (
       path === "/api/admin/regions" ||
       path === "/api/providers" ||
+      path === "/api/relay" ||
       path === "/api/admin/providers" ||
       path === "/api/admin/relay"
     );

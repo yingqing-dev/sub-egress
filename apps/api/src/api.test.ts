@@ -62,7 +62,7 @@ afterAll(async () => {
 });
 const read = (key: string, q = "") => app.request("/c/" + key + q);
 it("系统组图标无需登录即可读取", async () => {
-  const response = await app.request("/icons/main.png");
+  const response = await app.request("/icons/company.png");
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("image/png");
   expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(100);

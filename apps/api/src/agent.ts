@@ -14,6 +14,7 @@ import {
   relayRegionList,
   relayRegionsOverlap,
   sourceGroupsEnabled,
+  relayManualEnabled,
 } from "@egress/builders";
 import {
   platformSnapshot,
@@ -216,12 +217,22 @@ export function agentRoutes(
       relayPremium: value.relayPremium !== false,
       groupNameFlags: value.groupNameFlags === true,
       nodeNameFlags: value.nodeNameFlags === true,
+      relayManual: value.relayManual !== false,
       scope: "platform" as const,
     };
   };
+  const relayAccountState = (
+    value: Workspace["platform"],
+    account: Workspace["settings"] | { relayManual?: boolean },
+  ) => ({
+    ...relayState(value),
+    account: account.relayManual ?? null,
+    effective: relayManualEnabled(value.relayManual, account.relayManual),
+    scope: "account" as const,
+  });
   app.get("/api/relay", async (c) => {
     const { value } = await platformSnapshot(db);
-    return c.json(relayState(value));
+    return c.json(relayAccountState(value, c.get("account").settings));
   });
   app.patch("/api/admin/relay", async (c) => {
     if (c.get("account").role !== "admin") return c.text("无权限", 403);
@@ -233,6 +244,7 @@ export function agentRoutes(
         relayPremium: z.boolean().optional(),
         groupNameFlags: z.boolean().optional(),
         nodeNameFlags: z.boolean().optional(),
+        relayManual: z.boolean().optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
@@ -263,6 +275,9 @@ export function agentRoutes(
       ...(input.data.nodeNameFlags !== undefined
         ? { nodeNameFlags: input.data.nodeNameFlags }
         : {}),
+      ...(input.data.relayManual !== undefined
+        ? { relayManual: input.data.relayManual }
+        : {}),
     };
     const hops = relayRegionList(next.relayHops, DEFAULT_RELAY_HOPS);
     const targets = relayRegionList(next.relayTargets, DEFAULT_RELAY_TARGETS);
@@ -272,7 +287,21 @@ export function agentRoutes(
       return c.text("跳板大区和目标大区不能重叠", 400);
     if (!(await replacePlatform(db, snapshot.raw, next)))
       return c.text("平台配置已更新，请核对最新内容后重新保存。", 412);
-    return c.json(relayState(next));
+    return c.json(relayAccountState(next, c.get("account").settings));
+  });
+  app.patch("/api/relay", async (c) => {
+    const input = z
+      .object({ relayManual: z.boolean().nullable() })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.text("跳板选择方式无效", 400);
+    const account = c.get("account");
+    const next = { ...account.settings };
+    if (input.data.relayManual === null) delete next.relayManual;
+    else next.relayManual = input.data.relayManual;
+    await saveSettings(db, account.id, next);
+    const { value } = await platformSnapshot(db);
+    return c.json(relayAccountState(value, next));
   });
   app.get("/api/subscription/summary", async (c) => {
     const target = c.req.query("target") ?? "clash";

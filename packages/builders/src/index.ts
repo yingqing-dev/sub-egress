@@ -26,6 +26,7 @@ import {
   extractSourceGroups,
   extractSourceSelectors,
   sourceGroupsEnabled,
+  relayManualEnabled,
   isRelayTargetCandidate,
   resolveRouteCandidates,
   uniqueStrings,
@@ -45,6 +46,7 @@ export { compile, RULES };
 export {
   HOP_PREFIX,
   sourceGroupsEnabled,
+  relayManualEnabled,
   DEFAULT_RELAY_HOPS,
   DEFAULT_RELAY_TARGETS,
   relayRegionList,
@@ -195,6 +197,7 @@ export function build(
     premium?: boolean;
     groupNameFlags?: boolean;
     nodeNameFlags?: boolean;
+    relayManual?: boolean;
     origin?: string;
   } = {},
 ) {
@@ -454,6 +457,7 @@ export function build(
   const relayTargetGroups = extractRelayTargetGroups(
     relayNamesByCountry,
     groupNameFlags,
+    relay.relayManual !== false,
   );
   attachRelayTargetGroups(regional, dynamic, relayTargetGroups);
   const relayTargetNames = relayTargetGroups.map((group) => group.name);

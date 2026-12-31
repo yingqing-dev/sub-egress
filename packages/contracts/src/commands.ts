@@ -93,6 +93,8 @@ export const commands = {
   "relay targets": command("platform", "设置目标大区", "LIST"),
   "relay global": command("platform", "开关动态全局测速组", "MODE"),
   "relay premium": command("platform", "开关精选高级中的目标跳板组", "MODE"),
+  "relay manual": command("platform", "开关平台目标跳板组手工选择", "MODE"),
+  "relay account": command("action", "设置当前账号的目标跳板组选择方式", "MODE"),
   "flags list": command("read", "查看策略组和节点名称中的国旗开关"),
   "flags groups": command("platform", "开关策略组名称中的国旗", "MODE"),
   "flags nodes": command("platform", "开关节点名称中的国旗", "MODE"),

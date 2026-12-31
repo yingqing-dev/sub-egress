@@ -210,6 +210,12 @@ export function sourceGroupsEnabled(
 ) {
   return user ?? platform ?? true;
 }
+export function relayManualEnabled(
+  platform?: boolean,
+  user?: boolean,
+) {
+  return user ?? platform ?? true;
+}
 export function extractRegionSelectors(
   dynamic: DynamicGroup[],
   configured: string,
@@ -353,10 +359,11 @@ export function ensureTargetSelectors(
   return selectors;
 }
 
-// 每个目标大区单独做跳板测速组，具体 ⚡→ 副本只进入该组。Each target region gets its own hop url-test group.
+// 每个目标大区单独做跳板组，具体 ⚡→ 副本只进入该组。默认手工选择落地出口。Each target region gets its own hop group of dialed clones; manual select is the default.
 export function extractRelayTargetGroups(
   clonesByCountry: Map<string, string[]>,
   groupNameFlags = false,
+  manual = true,
 ): ProxyGroup[] {
   const groups: ProxyGroup[] = [];
   for (const [code, clones] of clonesByCountry) {
@@ -364,11 +371,11 @@ export function extractRelayTargetGroups(
     const region = regionMeta(code);
     groups.push({
       name: relayTargetGroupName(region, groupNameFlags),
-      type: "url-test",
+      type: manual ? "select" : "url-test",
       proxies: clones,
-      url: CHECK_URL,
-      interval: 300,
-      tolerance: 50,
+      ...(manual
+        ? {}
+        : { url: CHECK_URL, interval: 300, tolerance: 50 }),
       country: code,
       ...(flagIconUrl(code) ? { icon: flagIconUrl(code) } : {}),
     });

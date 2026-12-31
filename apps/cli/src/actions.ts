@@ -284,6 +284,7 @@ export async function online(input: Input) {
     case "relay targets":
     case "relay global":
     case "relay premium":
+    case "relay manual":
     case "flags groups":
     case "flags nodes": {
       const body =
@@ -294,6 +295,10 @@ export async function online(input: Input) {
             : name === "relay premium"
               ? ["enable", "disable"].includes(value)
                 ? { relayPremium: value === "enable" }
+                : usage("请使用 enable 或 disable")
+            : name === "relay manual"
+              ? ["enable", "disable"].includes(value)
+                ? { relayManual: value === "enable" }
                 : usage("请使用 enable 或 disable")
               : name === "flags groups"
                 ? ["enable", "disable"].includes(value)
@@ -313,6 +318,7 @@ export async function online(input: Input) {
         relayPremium: boolean;
         groupNameFlags: boolean;
         nodeNameFlags: boolean;
+        relayManual: boolean;
       }>("admin/relay", "PATCH", body);
       const normalize = (raw: string) =>
         [
@@ -347,6 +353,23 @@ export async function online(input: Input) {
         state.nodeNameFlags !== (value === "enable")
       )
         throw new Failure(8, "VERIFY_FAILED", "节点国旗开关与预期不符");
+      if (
+        name === "relay manual" &&
+        state.relayManual !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "目标跳板组手工选择开关与预期不符");
+      return state;
+    }
+    case "relay account": {
+      if (!["manual", "auto", "inherit"].includes(value))
+        usage("请使用 manual、auto 或 inherit");
+      const relayManual = value === "inherit" ? null : value === "manual";
+      const state = await request<{
+        account: boolean | null;
+        effective: boolean;
+      }>("relay", "PATCH", { relayManual });
+      if (state.account !== relayManual)
+        throw new Failure(8, "VERIFY_FAILED", "账号目标跳板组选择方式与预期不符");
       return state;
     }
     case "providers account": {

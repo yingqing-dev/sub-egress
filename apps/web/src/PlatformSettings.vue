@@ -39,6 +39,7 @@ const config = ref({
   relayPremium: source.relayPremium ?? true,
   groupNameFlags: source.groupNameFlags ?? false,
   nodeNameFlags: source.nodeNameFlags ?? false,
+  relayManual: source.relayManual ?? true,
 });
 const relayOverlap = computed(() => {
   const hops = new Set(regionCodes(config.value.relayHops));
@@ -360,6 +361,25 @@ async function submit() {
           <SwitchRoot
             aria-label="节点名称显示国旗"
             v-model="config.nodeNameFlags"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>目标跳板组手工选择</strong>
+            <small
+              >开启后 [中转·CODE] 组改为手工选择落地出口。中间跳板池仍自动测速。关闭后目标跳板组也恢复自动测速。默认开启。当前{{
+                config.relayManual ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.relayManual ? 'green' : ''">{{
+            config.relayManual ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="目标跳板组手工选择"
+            v-model="config.relayManual"
             ><SwitchThumb
           /></SwitchRoot>
         </div>
