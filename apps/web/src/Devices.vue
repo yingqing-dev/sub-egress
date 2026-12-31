@@ -20,74 +20,22 @@ import {
 import QRCode from "qrcode";
 import { z } from "zod";
 import type { Workspace } from "@egress/contracts";
-import { useQueryClient } from "@tanstack/vue-query";
 import { request } from "./state";
 
 const props = defineProps<{ model: Workspace }>();
 const route = useRoute();
-const queryClient = useQueryClient();
-const sourceGroupsBusy = ref(false);
 const sourceGroupsEffective = computed(
   () =>
     props.model.settings.sourceGroups ??
     props.model.platform.sourceGroups ??
     true,
 );
-const relayManualBusy = ref(false);
 const relayManualEffective = computed(
   () =>
     props.model.settings.relayManual ??
     props.model.platform.relayManual ??
     true,
 );
-async function setSourceGroups(mode: "enable" | "disable" | "inherit") {
-  sourceGroupsBusy.value = true;
-  try {
-    const next = { ...props.model.settings };
-    if (mode === "inherit") delete next.sourceGroups;
-    else next.sourceGroups = mode === "enable";
-    await request("settings", "PUT", next);
-    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
-    message(
-      mode === "inherit"
-        ? "供应商分组已改为跟随平台。"
-        : mode === "enable"
-          ? "当前账号已开启供应商分组。"
-          : "当前账号已关闭供应商分组。",
-    );
-  } catch (error) {
-    message(
-      error instanceof Error ? error.message : "供应商分组设置失败",
-      "error",
-    );
-  } finally {
-    sourceGroupsBusy.value = false;
-  }
-}
-async function setRelayManual(mode: "manual" | "auto" | "inherit") {
-  relayManualBusy.value = true;
-  try {
-    const next = { ...props.model.settings };
-    if (mode === "inherit") delete next.relayManual;
-    else next.relayManual = mode === "manual";
-    await request("settings", "PUT", next);
-    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
-    message(
-      mode === "inherit"
-        ? "跳板组选择方式已改为跟随平台。"
-        : mode === "manual"
-          ? "当前账号已改为手工选择目标跳板组。"
-          : "当前账号已改为自动测速目标跳板组。",
-    );
-  } catch (error) {
-    message(
-      error instanceof Error ? error.message : "跳板组选择方式设置失败",
-      "error",
-    );
-  } finally {
-    relayManualBusy.value = false;
-  }
-}
 const clients = [
   {
     id: "clash",
@@ -439,78 +387,13 @@ async function toggleFullUrl() {
           <p v-if="!model.nodes.length" class="notice info">
             尚无可用节点。<RouterLink to="/sources">管理订阅源 →</RouterLink>
           </p>
-          <div class="field">
-            <span>当前账号供应商分组</span>
-            <small class="hint"
-              >{{
-                model.settings.sourceGroups === undefined
-                  ? "跟随平台"
-                  : "已单独设置"
-              }}，当前{{ sourceGroupsEffective ? "开启" : "关闭" }}。关闭后订阅不再生成供应商自动组和手工组。</small
-            >
-            <div class="clientGrid">
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="sourceGroupsBusy"
-                @click="setSourceGroups('enable')"
-              >
-                开启
-              </button>
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="sourceGroupsBusy"
-                @click="setSourceGroups('disable')"
-              >
-                关闭
-              </button>
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="sourceGroupsBusy"
-                @click="setSourceGroups('inherit')"
-              >
-                跟随平台
-              </button>
-            </div>
-          </div>
-          <div class="field">
-            <span>当前账号目标跳板组</span>
-            <small class="hint"
-              >{{
-                model.settings.relayManual === undefined
-                  ? "跟随平台"
-                  : "已单独设置"
-              }}，当前{{ relayManualEffective ? "手工选择" : "自动测速" }}。手工选择后可在 [中转·CODE] 里指定落地出口。中间跳板池仍自动测速。</small
-            >
-            <div class="clientGrid">
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="relayManualBusy"
-                @click="setRelayManual('manual')"
-              >
-                手工选择
-              </button>
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="relayManualBusy"
-                @click="setRelayManual('auto')"
-              >
-                自动测速
-              </button>
-              <button
-                type="button"
-                class="clientOption"
-                :disabled="relayManualBusy"
-                @click="setRelayManual('inherit')"
-              >
-                跟随平台
-              </button>
-            </div>
-          </div>
+          <p class="notice info">
+            当前账号供应商分组{{
+              sourceGroupsEffective ? "开启" : "关闭"
+            }}，目标跳板组{{
+              relayManualEffective ? "手工选择" : "自动测速"
+            }}。<RouterLink to="/rules">到分流策略修改账号设置 →</RouterLink>
+          </p>
           <fieldset class="clientPicker">
             <legend>客户端</legend>
             <div class="clientGrid">

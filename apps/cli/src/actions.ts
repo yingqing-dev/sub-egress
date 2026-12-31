@@ -263,6 +263,60 @@ export async function online(input: Input) {
       "账号或实例未提供此操作",
     );
   switch (name) {
+    case "settings list":
+      return request("settings");
+    case "settings target":
+    case "settings interval":
+    case "settings registration":
+    case "settings sync":
+    case "settings ping": {
+      const body =
+        name === "settings target"
+          ? ["clash", "stash", "sing-box", "base64"].includes(value)
+            ? { target: value }
+            : usage("请使用 clash、stash、sing-box 或 base64")
+          : name === "settings interval"
+            ? { interval: integer(value, 1, 168) }
+            : name === "settings registration"
+              ? ["enable", "disable"].includes(value)
+                ? { registration: value === "enable" }
+                : usage("请使用 enable 或 disable")
+              : name === "settings sync"
+                ? { syncMinutes: integer(value, 5, 1440) }
+                : { pingMinutes: integer(value, 0, 1440) };
+      const state = await request<{
+        platform: {
+          target: string;
+          interval: number;
+          registration: boolean;
+          syncMinutes: number;
+          pingMinutes: number;
+        };
+      }>("admin/settings", "PATCH", body);
+      if (name === "settings target" && state.platform.target !== value)
+        throw new Failure(8, "VERIFY_FAILED", "默认输出格式与预期不符");
+      if (
+        name === "settings interval" &&
+        state.platform.interval !== Number(value)
+      )
+        throw new Failure(8, "VERIFY_FAILED", "订阅更新间隔与预期不符");
+      if (
+        name === "settings registration" &&
+        state.platform.registration !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "自助注册开关与预期不符");
+      if (
+        name === "settings sync" &&
+        state.platform.syncMinutes !== Number(value)
+      )
+        throw new Failure(8, "VERIFY_FAILED", "同步间隔与预期不符");
+      if (
+        name === "settings ping" &&
+        state.platform.pingMinutes !== Number(value)
+      )
+        throw new Failure(8, "VERIFY_FAILED", "测活间隔与预期不符");
+      return state;
+    }
     case "providers list":
       return request("providers");
     case "providers enable":
@@ -278,8 +332,18 @@ export async function online(input: Input) {
       return state;
     }
     case "relay list":
-    case "flags list":
       return request("relay");
+    case "flags list": {
+      const state = await request<{
+        groupNameFlags: boolean;
+        nodeNameFlags: boolean;
+      }>("relay");
+      return {
+        groupNameFlags: state.groupNameFlags,
+        nodeNameFlags: state.nodeNameFlags,
+        scope: "platform",
+      };
+    }
     case "relay hops":
     case "relay targets":
     case "relay global":

@@ -258,6 +258,19 @@ async function submit() {
             ><SwitchThumb
           /></SwitchRoot>
         </div>
+      </section>
+
+      <section>
+        <div class="panelHead">
+          <div>
+            <h2>跳板与中转</h2>
+            <p>
+              中间跳板池始终自动测速。目标大区生成 [中转·CODE]
+              组，用来选择落地出口。
+            </p>
+          </div>
+          <span class="badge blue">平台级</span>
+        </div>
         <div class="formGrid three settingsFields">
           <label class="field">
             <span>跳板大区 <small>HK,TW,SG,KR</small></span>
@@ -329,6 +342,35 @@ async function submit() {
         <div class="registrationRow">
           <span class="summaryIcon blue"><Globe2 /></span>
           <div>
+            <strong>目标跳板组手工选择</strong>
+            <small
+              >开启后 [中转·CODE] 组改为手工选择落地出口。中间跳板池仍自动测速。关闭后目标跳板组也恢复自动测速。账号可单独覆盖。默认开启。当前{{
+                config.relayManual ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.relayManual ? 'green' : ''">{{
+            config.relayManual ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="目标跳板组手工选择"
+            v-model="config.relayManual"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+      </section>
+
+      <section>
+        <div class="panelHead">
+          <div>
+            <h2>名称显示</h2>
+            <p>控制策略组和节点名称里是否保留国旗 emoji。地区组图标不受影响。</p>
+          </div>
+          <span class="badge blue">平台级</span>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
             <strong>策略组名称显示国旗</strong>
             <small
               >开启后在地区组名称中保留国旗 emoji。默认关闭，只保留国旗图标。当前{{
@@ -361,25 +403,6 @@ async function submit() {
           <SwitchRoot
             aria-label="节点名称显示国旗"
             v-model="config.nodeNameFlags"
-            ><SwitchThumb
-          /></SwitchRoot>
-        </div>
-        <div class="registrationRow">
-          <span class="summaryIcon blue"><Globe2 /></span>
-          <div>
-            <strong>目标跳板组手工选择</strong>
-            <small
-              >开启后 [中转·CODE] 组改为手工选择落地出口。中间跳板池仍自动测速。关闭后目标跳板组也恢复自动测速。默认开启。当前{{
-                config.relayManual ? "已开启" : "保持关闭"
-              }}。</small
-            >
-          </div>
-          <span class="badge" :class="config.relayManual ? 'green' : ''">{{
-            config.relayManual ? "开启" : "关闭"
-          }}</span>
-          <SwitchRoot
-            aria-label="目标跳板组手工选择"
-            v-model="config.relayManual"
             ><SwitchThumb
           /></SwitchRoot>
         </div>

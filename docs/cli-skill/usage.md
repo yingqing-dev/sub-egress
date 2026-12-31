@@ -54,6 +54,9 @@ sub-egress capabilities --profile work
 | 检查地区 | `regions list` | enabled 属于平台，count 属于当前账号 |
 | 修改地区 | `regions enable TW`、`regions disable TW` | 管理员先预览，再执行 nextCommand |
 | 查看生成结果 | `subscription inspect --target flclash` | 支持 clash、flclash、stash、sing-box，base64 返回 supportsGroups=false |
+| 查看生成设置 | `settings list` | 返回平台默认值、当前账号覆盖和实际生效值 |
+| 平台默认输出 | `settings target clash`、`settings interval 24` | 格式为 clash、stash、sing-box 或 base64。间隔 1 至 168 小时 |
+| 注册与后台任务 | `settings registration disable`、`settings sync 120` | 测活用 `settings ping 5`，填 0 暂停。仅管理员可改 |
 | 供应商分组 | `providers list`、`providers account disable` | 平台开关用 `providers enable/disable`。账号 `inherit` 跟随平台 |
 | 跳板与动态全局 | `relay list`、`relay hops HK,TW,SG,KR` | 目标大区用 `relay targets JP`。两组必须互斥。动态全局用 `relay global enable/disable`，默认关闭。精选高级跳板组用 `relay premium enable/disable`，默认开启。`[中转·CODE]` 默认手工选择，平台用 `relay manual enable/disable`，账号用 `relay account manual/auto/inherit`。中间跳板池保持自动测速 |
 | 来源编码 | `sources list`、`sources set-code 3 SD` | 节点显示名使用该编码；创建时可留空自动推断 |

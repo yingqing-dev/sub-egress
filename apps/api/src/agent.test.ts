@@ -316,6 +316,25 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     );
     const checked = await run("nodes list");
     expect(checked.data.items.filter((n: any) => n.latency)).toHaveLength(1);
+    expect((await run("settings list")).data).toMatchObject({
+      platform: {
+        sourceGroups: true,
+        groupNameFlags: false,
+        nodeNameFlags: false,
+        relayManual: true,
+      },
+      effective: { sourceGroups: true, relayManual: true },
+    });
+    expect((await run("settings target stash")).data.platform.target).toBe(
+      "stash",
+    );
+    expect((await run("settings target clash")).data.platform.target).toBe(
+      "clash",
+    );
+    expect((await run("settings interval 24")).data.platform.interval).toBe(24);
+    expect((await run("settings interval 12")).data.platform.interval).toBe(12);
+    expect((await run("settings ping 0")).data.platform.pingMinutes).toBe(0);
+    expect((await run("settings ping 5")).data.platform.pingMinutes).toBe(5);
     expect((await run("providers list")).data).toMatchObject({
       platform: true,
       account: null,
@@ -337,7 +356,11 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     expect((await run("relay account inherit")).data.account).toBe(null);
     expect((await run("relay manual disable")).data.relayManual).toBe(false);
     expect((await run("relay manual enable")).data.relayManual).toBe(true);
-    expect((await run("flags list")).data.groupNameFlags).toBe(false);
+    expect((await run("flags list")).data).toEqual({
+      groupNameFlags: false,
+      nodeNameFlags: false,
+      scope: "platform",
+    });
     expect((await run("flags groups enable")).data.groupNameFlags).toBe(true);
     expect((await run("flags groups disable")).data.groupNameFlags).toBe(false);
     expect((await run("flags nodes enable")).data.nodeNameFlags).toBe(true);
@@ -361,6 +384,8 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
     await run("status", 2);
     await run("regions enable TW --profile member", 4);
     await run("providers disable --profile member", 4);
+    await run("settings target clash --profile member", 4);
+    expect((await run("settings list --profile member")).data.platform).toBeTruthy();
     await run("logout --profile member");
     const expired = await run("regions disable TW", 10);
     const planFile = join(

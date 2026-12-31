@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import {
   CollapsibleContent,
   CollapsibleRoot,
@@ -19,14 +20,83 @@ import { defaultGroups, type Rule, type Workspace } from "@egress/contracts";
 import Diagnosis from "./Diagnosis.vue";
 import DirectedRules from "./DirectedRules.vue";
 import Groups from "./Groups.vue";
-import { cloneValue, useSave } from "./state";
+import { cloneValue, request, useSave } from "./state";
 
 const props = defineProps<{ model: Workspace }>();
+const queryClient = useQueryClient();
 const config = ref(cloneValue(props.model.settings));
 const rules = ref<Rule[]>(cloneValue(config.value.rules));
 const nativeOpen = ref(!!config.value.native.trim());
 const feedback = ref<{ kind: "success" | "error" | "info"; text: string }>();
 const save = useSave();
+const sourceGroupsBusy = ref(false);
+const sourceGroupsEffective = computed(
+  () =>
+    props.model.settings.sourceGroups ??
+    props.model.platform.sourceGroups ??
+    true,
+);
+const relayManualBusy = ref(false);
+const relayManualEffective = computed(
+  () =>
+    props.model.settings.relayManual ??
+    props.model.platform.relayManual ??
+    true,
+);
+async function setSourceGroups(mode: "enable" | "disable" | "inherit") {
+  sourceGroupsBusy.value = true;
+  try {
+    const next = { ...props.model.settings };
+    if (mode === "inherit") delete next.sourceGroups;
+    else next.sourceGroups = mode === "enable";
+    await request("settings", "PUT", next);
+    config.value.sourceGroups = next.sourceGroups;
+    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
+    feedback.value = {
+      kind: "success",
+      text:
+        mode === "inherit"
+          ? "供应商分组已改为跟随平台。"
+          : mode === "enable"
+            ? "当前账号已开启供应商分组。"
+            : "当前账号已关闭供应商分组。",
+    };
+  } catch (error) {
+    feedback.value = {
+      kind: "error",
+      text: error instanceof Error ? error.message : "供应商分组设置失败",
+    };
+  } finally {
+    sourceGroupsBusy.value = false;
+  }
+}
+async function setRelayManual(mode: "manual" | "auto" | "inherit") {
+  relayManualBusy.value = true;
+  try {
+    const next = { ...props.model.settings };
+    if (mode === "inherit") delete next.relayManual;
+    else next.relayManual = mode === "manual";
+    await request("settings", "PUT", next);
+    config.value.relayManual = next.relayManual;
+    await queryClient.invalidateQueries({ queryKey: ["workspace"] });
+    feedback.value = {
+      kind: "success",
+      text:
+        mode === "inherit"
+          ? "目标跳板组选择方式已改为跟随平台。"
+          : mode === "manual"
+            ? "当前账号已改为手工选择目标跳板组。"
+            : "当前账号已改为自动测速目标跳板组。",
+    };
+  } catch (error) {
+    feedback.value = {
+      kind: "error",
+      text: error instanceof Error ? error.message : "跳板组选择方式设置失败",
+    };
+  } finally {
+    relayManualBusy.value = false;
+  }
+}
 const nativeCount = computed(
   () =>
     config.value.native
@@ -151,6 +221,96 @@ async function submit() {
       </section>
 
       <section>
+        <div class="panelHead">
+          <div>
+            <h2>当前账号生成设置</h2>
+            <p>只影响当前账号生成的订阅。未单独设置时跟随平台默认值。</p>
+          </div>
+          <span class="badge blue">账号级</span>
+        </div>
+        <div class="accountSetting">
+          <div>
+            <strong>供应商分组</strong>
+            <small
+              >{{
+                model.settings.sourceGroups === undefined
+                  ? "跟随平台"
+                  : "已单独设置"
+              }}，当前{{
+                sourceGroupsEffective ? "开启" : "关闭"
+              }}。关闭后不再生成供应商自动组和手工组。</small
+            >
+          </div>
+          <div class="modeGrid">
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="sourceGroupsBusy"
+              @click="setSourceGroups('enable')"
+            >
+              开启
+            </button>
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="sourceGroupsBusy"
+              @click="setSourceGroups('disable')"
+            >
+              关闭
+            </button>
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="sourceGroupsBusy"
+              @click="setSourceGroups('inherit')"
+            >
+              跟随平台
+            </button>
+          </div>
+        </div>
+        <div class="accountSetting">
+          <div>
+            <strong>目标跳板组</strong>
+            <small
+              >{{
+                model.settings.relayManual === undefined
+                  ? "跟随平台"
+                  : "已单独设置"
+              }}，当前{{
+                relayManualEffective ? "手工选择" : "自动测速"
+              }}。手工选择后可在 [中转·CODE] 里指定落地出口。中间跳板池仍自动测速。</small
+            >
+          </div>
+          <div class="modeGrid">
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="relayManualBusy"
+              @click="setRelayManual('manual')"
+            >
+              手工选择
+            </button>
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="relayManualBusy"
+              @click="setRelayManual('auto')"
+            >
+              自动测速
+            </button>
+            <button
+              type="button"
+              class="uiBtn"
+              :disabled="relayManualBusy"
+              @click="setRelayManual('inherit')"
+            >
+              跟随平台
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section>
         <Groups v-model="config.groups" />
         <div class="sectionTools">
           <button type="button" class="uiBtn ghost" @click="resetGroups">
@@ -238,6 +398,43 @@ async function submit() {
 }
 .configFields {
   margin-top: 20px;
+}
+.accountSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge-soft);
+}
+.accountSetting strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 640;
+}
+.accountSetting small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modeGrid {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .accountSetting {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .modeGrid {
+    width: 100%;
+  }
+  .modeGrid .uiBtn {
+    flex: 1;
+  }
 }
 .sectionTools {
   display: flex;

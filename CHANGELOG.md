@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0] - 2026-12-31
+
+- 工作台补齐生成设置：概览显示当前生效值，全局设置按跳板与名称分组，账号级供应商分组和目标跳板组改到分流策略页。
+- CLI 新增 `settings list`，以及管理员可用的 `settings target`、`settings interval`、`settings registration`、`settings sync`、`settings ping`。`flags list` 只返回国旗开关。同步更新随包 Skill。
+
 ## [2.11.0] - 2026-12-31
 
 - `[中转·CODE]` 目标跳板组默认改为手工选择落地出口，平台和账号都可改回自动测速。中间 `[中转]` 跳板池保持自动测速。公司内网策略组改用独立图标。

@@ -105,6 +105,18 @@ const relayRegionsText = computed(() => {
   const codes = [...new Set(relayJumpNodes.value.map((n) => n.region))].sort();
   return codes.length ? codes.join(" · ") : relayHopRegions.value.join(" · ");
 });
+const sourceGroupsEffective = computed(
+  () =>
+    props.model.settings.sourceGroups ??
+    props.model.platform.sourceGroups ??
+    true,
+);
+const relayManualEffective = computed(
+  () =>
+    props.model.settings.relayManual ??
+    props.model.platform.relayManual ??
+    true,
+);
 const tcpCount = computed(
   () =>
     props.model.nodes.filter((n) =>
@@ -280,9 +292,14 @@ const sortedSources = computed(() =>
               <small class="mono">{{ relayJumpNodes.length }} 个 · {{ relayRegionsText }}</small>
             </div>
             <div class="nodeBox" :class="{ lit: relayJpTargets.length > 0 }">
-              <span class="nodeStep mono">03 · ⚡→</span>
-              <strong>日本纯净落地</strong>
-              <small class="mono">{{ relayJpTargets.length }} 个链式副本</small>
+              <span class="nodeStep mono"
+                >03 · {{ relayManualEffective ? "select" : "url-test" }}</span
+              >
+              <strong>{{ relayTargetRegions.join(" / ") }} 落地</strong>
+              <small class="mono"
+                >{{ relayJpTargets.length }} 个链式副本 ·
+                {{ relayManualEffective ? "手工选择" : "自动测速" }}</small
+              >
             </div>
             <div class="nodeBox end">
               <span class="nodeStep mono">04</span>
@@ -333,6 +350,19 @@ const sortedSources = computed(() =>
           </div>
         </RouterLink>
       </div>
+      <p class="settingsStrip">
+        当前生成设置：供应商分组{{ sourceGroupsEffective ? "开启" : "关闭" }} ·
+        目标跳板组{{ relayManualEffective ? "手工选择" : "自动测速" }} ·
+        策略组国旗{{
+          model.platform.groupNameFlags ? "显示" : "隐藏"
+        }}
+        · 节点国旗{{ model.platform.nodeNameFlags ? "显示" : "隐藏" }}。
+        <RouterLink to="/rules">账号设置</RouterLink>
+        <template v-if="model.me.role === 'admin'">
+          ·
+          <RouterLink to="/admin/rules">全局设置</RouterLink>
+        </template>
+      </p>
     </section>
 
     <!-- 极简下方双栏：左分布协议 / 右订阅源 -->
@@ -690,6 +720,19 @@ const sortedSources = computed(() =>
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 20px -28px 0;
   border-top: 1px solid var(--edge-soft);
+}
+.settingsStrip {
+  margin: 0 -28px;
+  padding: 12px 28px 16px;
+  border-top: 1px solid var(--edge-soft);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.settingsStrip a {
+  display: inline;
+  margin-left: 8px;
+  color: var(--accent);
 }
 .statCell {
   display: flex;

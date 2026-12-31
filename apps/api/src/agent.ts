@@ -230,6 +230,83 @@ export function agentRoutes(
     effective: relayManualEnabled(value.relayManual, account.relayManual),
     scope: "account" as const,
   });
+  const settingsState = (
+    value: Workspace["platform"],
+    account: Workspace["settings"],
+  ) => ({
+    platform: {
+      target: value.target,
+      interval: value.interval,
+      regions: value.regions ?? "JP",
+      registration: value.registration ?? false,
+      sourceGroups: value.sourceGroups ?? true,
+      relayHops: relayRegionList(value.relayHops, DEFAULT_RELAY_HOPS).join(","),
+      relayTargets: relayRegionList(
+        value.relayTargets,
+        DEFAULT_RELAY_TARGETS,
+      ).join(","),
+      dynamicGlobal: value.dynamicGlobal === true,
+      relayPremium: value.relayPremium !== false,
+      groupNameFlags: value.groupNameFlags === true,
+      nodeNameFlags: value.nodeNameFlags === true,
+      relayManual: value.relayManual !== false,
+      syncMinutes: value.syncMinutes ?? 120,
+      pingMinutes: value.pingMinutes ?? 5,
+    },
+    account: {
+      sourceGroups: account.sourceGroups ?? null,
+      relayManual: account.relayManual ?? null,
+      title: account.title,
+      port: account.port,
+      terminal: account.terminal ?? null,
+    },
+    effective: {
+      sourceGroups: sourceGroupsEnabled(
+        value.sourceGroups,
+        account.sourceGroups,
+      ),
+      relayManual: relayManualEnabled(value.relayManual, account.relayManual),
+    },
+    scope: "account" as const,
+  });
+  app.get("/api/settings", async (c) => {
+    const { value } = await platformSnapshot(db);
+    return c.json(settingsState(value, c.get("account").settings));
+  });
+  app.patch("/api/admin/settings", async (c) => {
+    if (c.get("account").role !== "admin") return c.text("无权限", 403);
+    const input = z
+      .object({
+        target: z.enum(["clash", "stash", "sing-box", "base64"]).optional(),
+        interval: z.number().int().min(1).max(168).optional(),
+        registration: z.boolean().optional(),
+        syncMinutes: z.number().int().min(5).max(1440).optional(),
+        pingMinutes: z.number().int().min(0).max(1440).optional(),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.text("平台设置无效", 400);
+    const snapshot = await platformSnapshot(db);
+    const next = {
+      ...snapshot.value,
+      ...(input.data.target !== undefined ? { target: input.data.target } : {}),
+      ...(input.data.interval !== undefined
+        ? { interval: input.data.interval }
+        : {}),
+      ...(input.data.registration !== undefined
+        ? { registration: input.data.registration }
+        : {}),
+      ...(input.data.syncMinutes !== undefined
+        ? { syncMinutes: input.data.syncMinutes }
+        : {}),
+      ...(input.data.pingMinutes !== undefined
+        ? { pingMinutes: input.data.pingMinutes }
+        : {}),
+    };
+    if (!(await replacePlatform(db, snapshot.raw, next)))
+      return c.text("平台配置已更新，请核对最新内容后重新保存。", 412);
+    return c.json(settingsState(next, c.get("account").settings));
+  });
   app.get("/api/relay", async (c) => {
     const { value } = await platformSnapshot(db);
     return c.json(relayAccountState(value, c.get("account").settings));
