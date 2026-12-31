@@ -87,6 +87,6 @@ GitHub 的 `Standalone binaries` 工作流在 Ubuntu 上使用 `bun build --comp
 | [apps/api](apps/api/src) | Hono API、认证、订阅分发、同步与测活 |
 | [apps/web](apps/web/src) | Vue 工作台、设备订阅与管理界面 |
 | [packages](packages) | 协议解析、配置生成、契约、数据库和共享组件 |
-| [docs](docs) | [策略组关系](docs/clash-group-dag.md)、[订阅兼容性](docs/订阅格式与兼容性.md) |
+| [docs](docs) | [策略组关系](docs/clash-group-dag.md)、[订阅兼容性](docs/订阅格式与兼容性.md)、[项目沿革](docs/history.md) |
 
 历史版本见 [CHANGELOG](CHANGELOG.md)。许可证：[MIT](LICENSE)。
