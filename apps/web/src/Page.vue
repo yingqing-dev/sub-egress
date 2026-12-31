@@ -34,6 +34,7 @@ const path = computed(() => route.path);
     v-else-if="path === '/nodes'"
     :nodes="model.nodes"
     :dynamic-global="model.platform.dynamicGlobal === true"
+    :group-name-flags="model.platform.groupNameFlags === true"
   />
   <Users v-else-if="path === '/admin/users'" :model="model" />
   <PlatformSettings v-else-if="path === '/admin/rules'" :model="model" />

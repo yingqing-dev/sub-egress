@@ -57,6 +57,7 @@ sub-egress capabilities --profile work
 | 供应商分组 | `providers list`、`providers account disable` | 平台开关用 `providers enable/disable`。账号 `inherit` 跟随平台 |
 | 跳板与动态全局 | `relay list`、`relay hops HK,TW,SG,KR` | 目标大区用 `relay targets JP`。两组必须互斥。动态全局用 `relay global enable/disable`，默认关闭。精选高级跳板组用 `relay premium enable/disable`，默认开启 |
 | 来源编码 | `sources list`、`sources set-code 3 SD` | 节点显示名使用该编码；创建时可留空自动推断 |
+| 名称国旗 | `flags list`、`flags groups disable` | 节点国旗用 `flags nodes enable/disable`。默认都关闭 |
 
 表中命令均以 `sub-egress` 开头。列表默认每页 50 条，最大 500 条。离线帮助用 `sub-egress help` 或 `sub-egress help regions enable`。
 

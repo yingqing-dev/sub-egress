@@ -100,21 +100,56 @@ export function regionCodes(configured = "JP") {
     ),
   ];
 }
-export function selectorName({ short, flag, label }: Region) {
+function flagMark(flag: string, enabled = false) {
+  return enabled && flag ? flag + " " : "";
+}
+export function selectorName(
+  { short, flag, label }: Region,
+  flags = false,
+) {
   return (
-    "[地区·" + short + "] " + flag + " " + label.replace(/最佳低延迟$/, "节点")
+    "[地区·" +
+    short +
+    "] " +
+    flagMark(flag, flags) +
+    label.replace(/最佳低延迟$/, "节点")
   );
 }
-export function dynamicGroupName(region: Region) {
-  return ("[动态·" + region.short + "] " + region.flag + " " + region.label)
+export function dynamicGroupName(region: Region, flags = false) {
+  return (
+    "[动态·" +
+    region.short +
+    "] " +
+    flagMark(region.flag, flags) +
+    region.label
+  )
     .replace(/\s+/g, " ")
     .trim();
 }
-export function relayTargetGroupName(region: Region) {
+export function relayTargetGroupName(region: Region, flags = false) {
   const country = region.label.replace(/最佳低延迟$/, "") || region.short;
-  return ("[中转·" + region.short + "] " + region.flag + " " + country + "跳板优选")
+  return (
+    "[中转·" +
+    region.short +
+    "] " +
+    flagMark(region.flag, flags) +
+    country +
+    "跳板优选"
+  )
     .replace(/\s+/g, " ")
     .trim();
+}
+export function stripFlagEmoji(name: string) {
+  return name
+    .replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+export function matchGroupName(target: string, available: Iterable<string>) {
+  const names = [...available];
+  if (names.includes(target)) return target;
+  const stripped = stripFlagEmoji(target);
+  return names.find((name) => stripFlagEmoji(name) === stripped) ?? target;
 }
 export const releaseBase =
   "https://github.com/yingqing-dev/sub-egress/releases";

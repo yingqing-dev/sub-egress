@@ -18,6 +18,7 @@ import { useSave } from "./state";
 const props = defineProps<{
   nodes: Workspace["nodes"];
   dynamicGlobal?: boolean;
+  groupNameFlags?: boolean;
 }>();
 const region = ref(""),
   protocol = ref(""),
@@ -64,7 +65,7 @@ const dynamicGroups = computed<DynamicGroup[]>(() => {
     const nodes = standard.filter((node) => node.region === region.code);
     if (!nodes.length) continue;
     groups.push({
-      name: dynamicGroupName(region),
+      name: dynamicGroupName(region, props.groupNameFlags === true),
       type: "url-test",
       strategy: "同国低延迟自动优选",
       members: nodes.map(keyOf),

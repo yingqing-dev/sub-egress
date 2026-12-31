@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0] - 2026-12-31
+
+- 为主出站、精选高级、副出站、GLOBAL 和跳板组补上图标。策略组名称和节点名称中的国旗改为平台开关，默认关闭，地区组仍保留国旗图标。已保存的带国旗默认出口仍会匹配到新的组名。
+
 ## [2.9.1] - 2026-12-31
 
 - 账号没有精选高级节点时，`精选高级` 默认仍是主出站。目标跳板组只作为候选，不作为默认出口。

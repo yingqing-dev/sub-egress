@@ -86,6 +86,7 @@ export function agentRoutes(
   app: Service,
   db: DB,
   generate: typeof generateSubscription,
+  origin?: string,
 ) {
   app.get("/api/capabilities", (c) => {
     const { id, role, username } = c.get("account");
@@ -123,7 +124,7 @@ export function agentRoutes(
       regions: regions.map((region) => ({
         code: region.code,
         enabled: all || active.includes(region.code),
-        selector: selectorName(region),
+        selector: selectorName(region, value.groupNameFlags === true),
         count: nodes.filter(
           (n) => String(n.country_code ?? "").toUpperCase() === region.code,
         ).length,
@@ -213,6 +214,8 @@ export function agentRoutes(
       targets: targets.join(","),
       dynamicGlobal: value.dynamicGlobal === true,
       relayPremium: value.relayPremium !== false,
+      groupNameFlags: value.groupNameFlags === true,
+      nodeNameFlags: value.nodeNameFlags === true,
       scope: "platform" as const,
     };
   };
@@ -228,6 +231,8 @@ export function agentRoutes(
         targets: z.string().max(200).optional(),
         dynamicGlobal: z.boolean().optional(),
         relayPremium: z.boolean().optional(),
+        groupNameFlags: z.boolean().optional(),
+        nodeNameFlags: z.boolean().optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
@@ -251,6 +256,12 @@ export function agentRoutes(
         : {}),
       ...(input.data.relayPremium !== undefined
         ? { relayPremium: input.data.relayPremium }
+        : {}),
+      ...(input.data.groupNameFlags !== undefined
+        ? { groupNameFlags: input.data.groupNameFlags }
+        : {}),
+      ...(input.data.nodeNameFlags !== undefined
+        ? { nodeNameFlags: input.data.nodeNameFlags }
         : {}),
     };
     const hops = relayRegionList(next.relayHops, DEFAULT_RELAY_HOPS);
@@ -277,29 +288,36 @@ export function agentRoutes(
       references: string[];
     }[] = [];
     if (target !== "base64")
-      await generate(db, c.get("account"), value, options, (items) => {
-        const names = new Set(items.map((g) => g.name));
-        const nodes = new Map<string, number>();
-        for (const { name, type, proxies } of items) {
-          const first = proxies[0];
-          let preferred = first ?? null;
-          if (
-            first &&
-            !names.has(first) &&
-            !["DIRECT", "direct", "REJECT"].includes(first)
-          ) {
-            if (!nodes.has(first)) nodes.set(first, nodes.size + 1);
-            preferred = "node:" + nodes.get(first);
+      await generate(
+        db,
+        c.get("account"),
+        value,
+        options,
+        (items) => {
+          const names = new Set(items.map((g) => g.name));
+          const nodes = new Map<string, number>();
+          for (const { name, type, proxies } of items) {
+            const first = proxies[0];
+            let preferred = first ?? null;
+            if (
+              first &&
+              !names.has(first) &&
+              !["DIRECT", "direct", "REJECT"].includes(first)
+            ) {
+              if (!nodes.has(first)) nodes.set(first, nodes.size + 1);
+              preferred = "node:" + nodes.get(first);
+            }
+            groups.push({
+              name,
+              type,
+              count: proxies.length,
+              first: preferred,
+              references: proxies.filter((p) => names.has(p)),
+            });
           }
-          groups.push({
-            name,
-            type,
-            count: proxies.length,
-            first: preferred,
-            references: proxies.filter((p) => names.has(p)),
-          });
-        }
-      });
+        },
+        origin,
+      );
     return c.json({
       target,
       scope: "account",

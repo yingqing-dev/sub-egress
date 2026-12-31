@@ -49,6 +49,7 @@ import {
   sourceGroupsEnabled,
 } from "@egress/builders";
 import type { sharing } from "./sharing";
+import { iconRoutes } from "./icons";
 
 export function createApp(
   db: DB,
@@ -71,6 +72,7 @@ export function createApp(
     c.header("Referrer-Policy", "no-referrer");
     await next();
   });
+  app.route("/", iconRoutes());
   app.route("/", subscriptions(db, options.origin));
   return management(app, db, localUser, options);
 }
@@ -81,6 +83,7 @@ export async function generateSubscription(
   platform: Workspace["platform"],
   options: Parameters<typeof build>[1],
   inspect?: Parameters<typeof build>[8],
+  origin?: string,
 ) {
   const sources = (await visible(db, user.id)).filter((s) => s.enabled);
   const entries = sources
@@ -115,6 +118,9 @@ export async function generateSubscription(
       targets: platform.relayTargets,
       dynamicGlobal: platform.dynamicGlobal === true,
       premium: platform.relayPremium !== false,
+      groupNameFlags: platform.groupNameFlags === true,
+      nodeNameFlags: platform.nodeNameFlags === true,
+      origin,
     },
   );
   return { sources, output };
@@ -143,6 +149,8 @@ export function subscriptions(db: DB, origin: string) {
       user,
       global.value,
       options,
+      undefined,
+      origin,
     );
     const title = options.title || user.settings.title;
     c.header(
@@ -181,7 +189,7 @@ function management(
   app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
   auth(app, db, { ...options, localUser });
   resources(app, db);
-  agentRoutes(app, db, generateSubscription);
+  agentRoutes(app, db, generateSubscription, options.origin);
   const share = options.sharing;
   if (share) {
     app.get("/api/admin/sharing", (context) => context.json(share.status()));
@@ -321,7 +329,11 @@ function management(
               feed: s.id,
               index,
               latency: s.latency[index],
-              name: displayProxyName(p, s.code),
+              name: displayProxyName(
+                p,
+                s.code,
+                global?.value.nodeNameFlags === true,
+              ),
               type: p.type,
               server: p.server == null ? undefined : String(p.server),
               port: p.port == null ? undefined : Number(p.port),

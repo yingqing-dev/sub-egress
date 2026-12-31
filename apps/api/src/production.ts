@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { Hono } from "hono";
 import { openStorage, storageConfig } from "./storage";
 import { createApp } from "./api";
+import { iconRoutes } from "./icons";
 import { scheduler } from "./resources";
 import { sharing } from "./sharing";
 
@@ -51,6 +52,7 @@ const frontend = resolve(
   import.meta.dir,
   import.meta.dir === "/$bunfs/root" ? "dist" : "../../web/dist",
 );
+app.route("/", iconRoutes());
 app.use("/assets/*", serveStatic({ root: frontend }));
 app.get("*", serveStatic({ root: frontend, path: "index.html" }));
 const server = Bun.serve({

@@ -61,6 +61,12 @@ afterAll(async () => {
   await store?.close();
 });
 const read = (key: string, q = "") => app.request("/c/" + key + q);
+it("系统组图标无需登录即可读取", async () => {
+  const response = await app.request("/icons/main.png");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("image/png");
+  expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(100);
+});
 it("原路径和令牌保留，授权、禁用、删除及私有源隔离", async () => {
   for (const [key, expected] of [
     [first, ["public", "limited"]],

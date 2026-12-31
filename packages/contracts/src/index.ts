@@ -175,6 +175,8 @@ export const platform = z
     relayTargets: z.string().max(200).optional(),
     dynamicGlobal: z.boolean().optional(),
     relayPremium: z.boolean().optional(),
+    groupNameFlags: z.boolean().optional(),
+    nodeNameFlags: z.boolean().optional(),
   })
   .refine(
     (value) => {

@@ -5,6 +5,7 @@ import ip from "ipaddr.js";
 import { z } from "zod";
 import type { DB } from "@egress/database";
 import { subscriptions } from "./api";
+import { iconRoutes } from "./icons";
 
 const schema = z.object({
   host: z.string(),
@@ -50,6 +51,7 @@ export function sharing(db: DB, directory: string) {
         throw Error("外部地址必须是 HTTPS 源站");
       const origin = external || `http://${host}:${port}`;
       const app = subscriptions(db, origin);
+      app.route("/", iconRoutes());
       const fetch = (request: Request) => app.fetch(request);
       const reuse =
         current?.settings.host === host && current.settings.port === port;

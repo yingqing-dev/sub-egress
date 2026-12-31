@@ -37,6 +37,8 @@ const config = ref({
   relayTargets: source.relayTargets ?? "JP",
   dynamicGlobal: source.dynamicGlobal ?? false,
   relayPremium: source.relayPremium ?? true,
+  groupNameFlags: source.groupNameFlags ?? false,
+  nodeNameFlags: source.nodeNameFlags ?? false,
 });
 const relayOverlap = computed(() => {
   const hops = new Set(regionCodes(config.value.relayHops));
@@ -320,6 +322,44 @@ async function submit() {
           <SwitchRoot
             aria-label="精选高级挂载目标跳板组"
             v-model="config.relayPremium"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>策略组名称显示国旗</strong>
+            <small
+              >开启后在地区组名称中保留国旗 emoji。默认关闭，只保留国旗图标。当前{{
+                config.groupNameFlags ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.groupNameFlags ? 'green' : ''">{{
+            config.groupNameFlags ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="策略组名称显示国旗"
+            v-model="config.groupNameFlags"
+            ><SwitchThumb
+          /></SwitchRoot>
+        </div>
+        <div class="registrationRow">
+          <span class="summaryIcon blue"><Globe2 /></span>
+          <div>
+            <strong>节点名称显示国旗</strong>
+            <small
+              >开启后保留节点名称中的国旗 emoji。默认关闭。当前{{
+                config.nodeNameFlags ? "已开启" : "保持关闭"
+              }}。</small
+            >
+          </div>
+          <span class="badge" :class="config.nodeNameFlags ? 'green' : ''">{{
+            config.nodeNameFlags ? "开启" : "关闭"
+          }}</span>
+          <SwitchRoot
+            aria-label="节点名称显示国旗"
+            v-model="config.nodeNameFlags"
             ><SwitchThumb
           /></SwitchRoot>
         </div>

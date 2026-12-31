@@ -12,6 +12,8 @@ providers list 查看平台和当前账号的供应商分组开关。providers e
 
 relay list 查看跳板大区、目标大区、动态全局开关和精选高级跳板组开关。默认跳板大区 HK,TW,SG,KR，目标大区 JP，动态全局关闭，精选高级挂载目标跳板组开启。relay hops LIST、relay targets LIST、relay global enable|disable、relay premium enable|disable 修改平台配置，仅管理员可用。跳板大区和目标大区必须互斥，不能重叠。端口组只包含手工大区和未被手工大区覆盖的测速大区。每个目标大区生成 [中转·CODE] 跳板测速组，具体 ⚡→ 副本只进入该组；对应手工大区可选测速组、跳板组和直连节点。
 
+flags list 查看策略组和节点名称中的国旗开关，默认都关闭。flags groups enable|disable、flags nodes enable|disable 修改平台配置，仅管理员可用。关闭后名称不再带国旗 emoji，地区组仍保留国旗图标。
+
 sources list 和 sources show ID 会返回来源编码 code。节点显示名会先清洗上游 [CODE] 前缀，再补上该编码。用户明确要求修改时执行 sources set-code ID SD。编码为 1 到 8 位大写字母或数字；留空创建时由名称自动推断。
 
 sources list 和 sources show ID 的 downloadMode 是服务器下载策略。用户明确要求修改时执行 sources set-mode ID proxy-first，支持 direct-first、proxy-first、proxy-only、direct-only。优先模式仅在连接故障时切换，代理优先在代理配置缺失或无效时也会直连。需要禁止直连时使用 proxy-only。修改后回读并用 sources probe ID 验证实际顺序。修改策略本身不刷新节点。

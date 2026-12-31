@@ -6,6 +6,7 @@ import {
   flagIconUrl,
   regionMeta,
   relayTargetGroupName,
+  matchGroupName,
 } from "@egress/contracts";
 export const PREMIUM_GROUP = "精选高级";
 export const MANUAL_GROUP = "[手动] 专用节点";
@@ -90,6 +91,7 @@ function dynamicRegionMeta(code: string) {
 export function extractDynamicGroups(
   nodes: RuntimeNode[],
   dynamicGlobal = false,
+  groupNameFlags = false,
 ): DynamicGroup[] {
   const standard = nodes.filter(
     (node) => !node.premium && !node.manual && !node.dialer,
@@ -111,7 +113,7 @@ export function extractDynamicGroups(
       .map((node) => node.name);
     if (!names.length) continue;
     groups.push({
-      name: dynamicGroupName(region),
+      name: dynamicGroupName(region, groupNameFlags),
       type: "url-test",
       proxies: names,
       url: CHECK_URL,
@@ -211,6 +213,7 @@ export function sourceGroupsEnabled(
 export function extractRegionSelectors(
   dynamic: DynamicGroup[],
   configured: string,
+  groupNameFlags = false,
 ): ProxyGroup[] {
   const values = regionCodes(configured);
   if (!values.length) return [];
@@ -223,7 +226,7 @@ export function extractRegionSelectors(
     );
     if (!dynamicGroup?.proxies.length) continue;
     selectors.push({
-      name: selectorName(region),
+      name: selectorName(region, groupNameFlags),
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
       country: region.code,
@@ -241,15 +244,16 @@ export function resolveRouteCandidates(
   direct: string,
   extra: string[],
 ) {
+  const resolved = matchGroupName(target, available);
   const candidates =
-    target === "direct"
+    resolved === "direct"
       ? [direct, main, premium, ...extra]
-      : target === "main"
+      : resolved === "main"
         ? [main, premium, direct, ...extra]
-        : target === "premium"
+        : resolved === "premium"
           ? [premium, main, direct, ...extra]
-          : target && available.has(target)
-            ? [target, ...defaults, ...extra]
+          : resolved && available.has(resolved)
+            ? [resolved, ...defaults, ...extra]
             : [...defaults, ...extra];
   return uniqueStrings(candidates);
 }
@@ -326,6 +330,7 @@ export function ensureTargetSelectors(
   regional: ProxyGroup[],
   dynamic: DynamicGroup[],
   targetRegions: string[],
+  groupNameFlags = false,
 ): ProxyGroup[] {
   const selectors = [...regional];
   for (const code of targetRegions) {
@@ -337,7 +342,7 @@ export function ensureTargetSelectors(
     const region = dynamicRegionMeta(code);
     selectors.push({
       name: regions.some((item) => item.code === code)
-        ? selectorName(region)
+        ? selectorName(region, groupNameFlags)
         : `[地区·${region.short}] ${region.label.replace(/最佳低延迟$/, "节点")}`,
       type: "select",
       proxies: uniqueStrings([dynamicGroup.name, ...dynamicGroup.proxies]),
@@ -351,13 +356,14 @@ export function ensureTargetSelectors(
 // 每个目标大区单独做跳板测速组，具体 ⚡→ 副本只进入该组。Each target region gets its own hop url-test group.
 export function extractRelayTargetGroups(
   clonesByCountry: Map<string, string[]>,
+  groupNameFlags = false,
 ): ProxyGroup[] {
   const groups: ProxyGroup[] = [];
   for (const [code, clones] of clonesByCountry) {
     if (!clones.length) continue;
     const region = regionMeta(code);
     groups.push({
-      name: relayTargetGroupName(region),
+      name: relayTargetGroupName(region, groupNameFlags),
       type: "url-test",
       proxies: clones,
       url: CHECK_URL,

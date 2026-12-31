@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import {
   brandProxyName,
   normalizeSourceCode,
+  stripFlagEmoji,
   type Group,
   type ProxyConfig,
   type Rule,
@@ -52,15 +53,22 @@ export {
 export function displayProxyName(
   proxy: { name?: unknown; hop?: unknown; original_name?: unknown },
   sourceCode?: string,
+  nodeNameFlags = false,
 ) {
   const raw = String(proxy.original_name ?? proxy.name ?? "");
   const bare = raw.startsWith(HOP_PREFIX) ? raw.slice(HOP_PREFIX.length) : raw;
   const branded = sourceCode
     ? brandProxyName(normalizeSourceCode(sourceCode, sourceCode), bare)
     : String(proxy.name ?? raw);
-  return proxy.hop === "relay" && !branded.startsWith(HOP_PREFIX)
-    ? HOP_PREFIX + branded
-    : branded;
+  // 默认去掉节点名里的国旗，避免和策略组国旗图标重复。Strip node flags by default so they do not duplicate group flag icons.
+  const visible = nodeNameFlags ? branded : stripFlagEmoji(branded);
+  return proxy.hop === "relay" && !visible.startsWith(HOP_PREFIX)
+    ? HOP_PREFIX + visible
+    : visible;
+}
+export function systemGroupIcon(origin: string | undefined, name: string) {
+  if (!origin?.startsWith("https://")) return undefined;
+  return origin.replace(/\/+$/, "") + "/icons/" + name + ".png";
 }
 
 type Options = NonNullable<ReturnType<typeof subscriptionOptions>>;
@@ -185,6 +193,9 @@ export function build(
     targets?: string;
     dynamicGlobal?: boolean;
     premium?: boolean;
+    groupNameFlags?: boolean;
+    nodeNameFlags?: boolean;
+    origin?: string;
   } = {},
 ) {
   const stash = options.client === "stash";
@@ -195,6 +206,9 @@ export function build(
   ).filter((code) => !relayRegionsOverlap(hopRegions, [code]).length);
   const dynamicGlobal = relay.dynamicGlobal === true;
   const relayPremium = relay.premium !== false;
+  const groupNameFlags = relay.groupNameFlags === true;
+  const nodeNameFlags = relay.nodeNameFlags === true;
+  const icon = (name: string) => systemGroupIcon(relay.origin, name);
   const mainName = "[" + port + "] 主出站",
     terminalName = "[" + terminal + "] 副出站";
   if (!entries.length && options.format === "clash") {
@@ -255,7 +269,7 @@ export function build(
             String(entry.source ?? entry.sourceCode ?? "SRC"),
           )
         : undefined;
-    proxy.name = displayProxyName(proxy, brandedCode);
+    proxy.name = displayProxyName(proxy, brandedCode, nodeNameFlags);
     const scoped = String(entry.sourceId ?? entry.source ?? "") + ":";
     const original = String(proxy.original_name ?? entry.config.name);
     const country = String(proxy.country_code ?? "").toUpperCase();
@@ -369,6 +383,7 @@ export function build(
       port,
       regions,
       dynamicGlobal,
+      groupNameFlags,
     );
     inspect?.(
       config.outbounds.flatMap((o) =>
@@ -395,10 +410,11 @@ export function build(
   const manual = runtime
     .filter((node) => node.manual && !node.dialer)
     .map((node) => node.name);
-  const dynamic = extractDynamicGroups(runtime, dynamicGlobal);
+  const dynamic = extractDynamicGroups(runtime, dynamicGlobal, groupNameFlags);
   const sources = sourceGroups ? extractSourceGroups(runtime) : [];
   const sourceSelectors = extractSourceSelectors(sources);
   const relayGroup = extractRelayGroup(proxies, runtime, hopRegions);
+  if (relayGroup && icon("relay")) relayGroup.icon = icon("relay");
   const relayNames: string[] = [];
   const relayNamesByCountry = new Map<string, string[]>();
   if (relayGroup) {
@@ -430,11 +446,15 @@ export function build(
     }
   }
   const regional = ensureTargetSelectors(
-    extractRegionSelectors(dynamic, regions),
+    extractRegionSelectors(dynamic, regions, groupNameFlags),
     dynamic,
     targetRegions,
+    groupNameFlags,
   );
-  const relayTargetGroups = extractRelayTargetGroups(relayNamesByCountry);
+  const relayTargetGroups = extractRelayTargetGroups(
+    relayNamesByCountry,
+    groupNameFlags,
+  );
   attachRelayTargetGroups(regional, dynamic, relayTargetGroups);
   const relayTargetNames = relayTargetGroups.map((group) => group.name);
   const premiumDynamic = dynamic
@@ -454,6 +474,7 @@ export function build(
     name: mainName,
     type: "select",
     proxies: mainCandidates.length ? mainCandidates : ["DIRECT"],
+    ...(icon("main") ? { icon: icon("main") } : {}),
   };
   const premiumRelay = relayPremium ? relayTargetNames : [];
   const premiumCandidates = premium.length
@@ -469,6 +490,7 @@ export function build(
     name: PREMIUM_GROUP,
     type: "select",
     proxies: premiumCandidates.length ? premiumCandidates : ["DIRECT"],
+    ...(icon("premium") ? { icon: icon("premium") } : {}),
   };
   const terminalCandidates = standard.length
     ? portChoices
@@ -477,10 +499,12 @@ export function build(
     name: terminalName,
     type: "select",
     proxies: terminalCandidates.length ? terminalCandidates : ["DIRECT"],
+    ...(icon("terminal") ? { icon: icon("terminal") } : {}),
   };
   const globalGroup: ProxyGroup = {
     name: "GLOBAL",
     type: "select",
+    ...(icon("global") ? { icon: icon("global") } : {}),
     proxies: uniqueStrings([
       mainName,
       PREMIUM_GROUP,

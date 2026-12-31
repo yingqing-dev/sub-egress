@@ -196,7 +196,7 @@ for (const engine of ["SQLite", "PG"])
         );
         expect(
           summary.groups.find((g: any) => g.name.startsWith("[地区·台区]")),
-        ).toMatchObject({ count: 3, first: "[动态·台区] 🇨🇳 台湾最佳低延迟" });
+        ).toMatchObject({ count: 3, first: "[动态·台区] 台湾最佳低延迟" });
       }
       const excluded = await (
         await call("subscription/summary", "GET", undefined, undefined, member)
@@ -328,7 +328,14 @@ test("CLI 登录、查询、跨账号计划隔离、地区确认、测活和随�
       targets: "JP",
       dynamicGlobal: false,
       relayPremium: true,
+      groupNameFlags: false,
+      nodeNameFlags: false,
     });
+    expect((await run("flags list")).data.groupNameFlags).toBe(false);
+    expect((await run("flags groups enable")).data.groupNameFlags).toBe(true);
+    expect((await run("flags groups disable")).data.groupNameFlags).toBe(false);
+    expect((await run("flags nodes enable")).data.nodeNameFlags).toBe(true);
+    expect((await run("flags nodes disable")).data.nodeNameFlags).toBe(false);
     await run("relay hops JP", 2);
     expect((await run("relay premium disable")).data.relayPremium).toBe(false);
     expect((await run("relay premium enable")).data.relayPremium).toBe(true);

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { seed } from "@egress/database";
 import { openLocal } from "@egress/database/local";
 import { createApp } from "./api";
+import { iconRoutes } from "./icons";
 import { scheduler } from "./resources";
 import { openStorage, storageConfig } from "./storage";
 import { resolve } from "node:path";
@@ -67,6 +68,7 @@ app.route(
 );
 app.all("/api/*", (c) => c.notFound());
 app.all("/c/*", (c) => c.notFound());
+app.route("/", iconRoutes());
 app.use("/assets/*", serveStatic({ root: "apps/web/dist" }));
 app.get("*", serveStatic({ path: "apps/web/dist/index.html" }));
 const server = Bun.serve({

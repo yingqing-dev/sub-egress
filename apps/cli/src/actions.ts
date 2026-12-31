@@ -278,11 +278,14 @@ export async function online(input: Input) {
       return state;
     }
     case "relay list":
+    case "flags list":
       return request("relay");
     case "relay hops":
     case "relay targets":
     case "relay global":
-    case "relay premium": {
+    case "relay premium":
+    case "flags groups":
+    case "flags nodes": {
       const body =
         name === "relay hops"
           ? { hops: value }
@@ -292,14 +295,24 @@ export async function online(input: Input) {
               ? ["enable", "disable"].includes(value)
                 ? { relayPremium: value === "enable" }
                 : usage("请使用 enable 或 disable")
-              : ["enable", "disable"].includes(value)
-                ? { dynamicGlobal: value === "enable" }
-                : usage("请使用 enable 或 disable");
+              : name === "flags groups"
+                ? ["enable", "disable"].includes(value)
+                  ? { groupNameFlags: value === "enable" }
+                  : usage("请使用 enable 或 disable")
+                : name === "flags nodes"
+                  ? ["enable", "disable"].includes(value)
+                    ? { nodeNameFlags: value === "enable" }
+                    : usage("请使用 enable 或 disable")
+                  : ["enable", "disable"].includes(value)
+                    ? { dynamicGlobal: value === "enable" }
+                    : usage("请使用 enable 或 disable");
       const state = await request<{
         hops: string;
         targets: string;
         dynamicGlobal: boolean;
         relayPremium: boolean;
+        groupNameFlags: boolean;
+        nodeNameFlags: boolean;
       }>("admin/relay", "PATCH", body);
       const normalize = (raw: string) =>
         [
@@ -324,6 +337,16 @@ export async function online(input: Input) {
         state.relayPremium !== (value === "enable")
       )
         throw new Failure(8, "VERIFY_FAILED", "精选高级跳板组开关与预期不符");
+      if (
+        name === "flags groups" &&
+        state.groupNameFlags !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "策略组国旗开关与预期不符");
+      if (
+        name === "flags nodes" &&
+        state.nodeNameFlags !== (value === "enable")
+      )
+        throw new Failure(8, "VERIFY_FAILED", "节点国旗开关与预期不符");
       return state;
     }
     case "providers account": {

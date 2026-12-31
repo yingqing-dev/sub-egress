@@ -232,7 +232,7 @@ it("供应商组包含自动测速和手工选择，关闭后不再生成", () =
       {
         name: "03 谷歌 AI",
         enabled: true,
-        default_target: "[地区·日区] 🇯🇵 日本节点",
+        default_target: "[地区·日区] 日本节点",
         domains: [],
         exact_domains: [],
         keywords: [],
@@ -245,6 +245,29 @@ it("供应商组包含自动测速和手工选择，关闭后不再生成", () =
   );
   expect(googleGroup.proxies).not.toContain("[SD] JP-01");
   expect(googleGroup.proxies).not.toContain("[MY] TW-01");
+  const legacy = parse(
+    build(
+      nodes.map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [
+        {
+          name: "03 谷歌 AI",
+          enabled: true,
+          default_target: "[地区·日区] 🇯🇵 日本节点",
+          domains: [],
+          exact_domains: [],
+          keywords: [],
+          ip_cidrs: [],
+        },
+      ],
+      "",
+      7898,
+      "JP",
+    ).body,
+  )["proxy-groups"].find((g: { name: string }) => g.name === "03 谷歌 AI");
+  expect(legacy.proxies[0]).toBe("[地区·日区] 日本节点");
   expect(
     enabled["proxy-groups"].some(
       (g: { name: string }) => g.name === "[供应商·SD] ⭐ SD 精选高级",
@@ -308,7 +331,7 @@ it("自带中转节点显示名加 ↪，地区分组仍按名称", () => {
     "JP-Home",
   ]);
   const jp = config["proxy-groups"].find(
-    (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
+    (g: { name: string }) => g.name === "[地区·日区] 日本节点",
   );
   expect(jp.proxies).toContain("↪ JP-01 A");
   expect(jp.proxies).toContain("JP-Home");
@@ -350,7 +373,7 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       expect(p["dialer-proxy"]).toBe("[中转] 🚀 亚洲近邻TCP跳板");
 
     const jpRelay = config["proxy-groups"].find(
-      (g: any) => g.name === "[中转·日区] 🇯🇵 日本跳板优选",
+      (g: any) => g.name === "[中转·日区] 日本跳板优选",
     );
     expect(jpRelay.type).toBe("url-test");
     expect(jpRelay.proxies).toEqual([
@@ -358,11 +381,11 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       "⚡→ JP-01 A",
     ]);
     const jpRegion = config["proxy-groups"].find(
-      (g: any) => g.name === "[地区·日区] 🇯🇵 日本节点",
+      (g: any) => g.name === "[地区·日区] 日本节点",
     );
     expect(jpRegion.proxies.slice(0, 2)).toEqual([
-      "[动态·日区] 🇯🇵 日本最佳低延迟",
-      "[中转·日区] 🇯🇵 日本跳板优选",
+      "[动态·日区] 日本最佳低延迟",
+      "[中转·日区] 日本跳板优选",
     ]);
     expect(jpRegion.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
       false,
@@ -371,13 +394,13 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       (g: any) => g.name === "精选高级",
     );
     expect(premium.proxies[0]).toBe("[7897] 主出站");
-    expect(premium.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
+    expect(premium.proxies).toContain("[中转·日区] 日本跳板优选");
     const main = config["proxy-groups"].find((g: any) => g.name === "[7897] 主出站");
     expect(main.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
       false,
     );
-    expect(main.proxies).toContain("[地区·日区] 🇯🇵 日本节点");
-    expect(main.proxies).not.toContain("[动态·日区] 🇯🇵 日本最佳低延迟");
+    expect(main.proxies).toContain("[地区·日区] 日本节点");
+    expect(main.proxies).not.toContain("[动态·日区] 日本最佳低延迟");
     expect(main.proxies).not.toContain("JP-01 A");
     const terminal = config["proxy-groups"].find(
       (g: any) => g.name === "[7898] 副出站",
@@ -387,7 +410,7 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       expect(
         terminal.proxies.some((name: string) => name.startsWith("⚡→ ")),
       ).toBe(false);
-      expect(terminal.proxies).toContain("[地区·日区] 🇯🇵 日本节点");
+      expect(terminal.proxies).toContain("[地区·日区] 日本节点");
     }
 
     expect(
@@ -396,7 +419,7 @@ it("亚洲近邻纯净 TCP 跳板组自动为日本 TCP 节点生成防环路链
       ),
     ).toBe(false);
     const dynamicJp = config["proxy-groups"].find(
-      (g: any) => g.name === "[动态·日区] 🇯🇵 日本最佳低延迟",
+      (g: any) => g.name === "[动态·日区] 日本最佳低延迟",
     );
     for (const name of ["⚡→ JP 原生真家宽 · AnyTLS", "⚡→ JP-01 A"]) {
       expect(relay.proxies.includes(name)).toBe(false);
@@ -457,11 +480,11 @@ it("关闭 relayPremium 后精选高级不再挂载目标跳板组", () => {
     (g: { name: string }) => g.name === "精选高级",
   );
   const jpRegion = config["proxy-groups"].find(
-    (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
+    (g: { name: string }) => g.name === "[地区·日区] 日本节点",
   );
   expect(premium.proxies[0]).toBe("[7897] 主出站");
-  expect(premium.proxies).not.toContain("[中转·日区] 🇯🇵 日本跳板优选");
-  expect(jpRegion.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
+  expect(premium.proxies).not.toContain("[中转·日区] 日本跳板优选");
+  expect(jpRegion.proxies).toContain("[中转·日区] 日本跳板优选");
   expect(jpRegion.proxies.some((name: string) => name.startsWith("⚡→ "))).toBe(
     false,
   );
@@ -498,10 +521,66 @@ it("有精选高级节点时默认仍走高级主备，跳板组排在其后", (
     (g: { name: string }) => g.name === "精选高级",
   );
   expect(premium.proxies[0]).toBe("[动态·精选高级] ⭐ 精选高级主备");
-  expect(premium.proxies).toContain("[中转·日区] 🇯🇵 日本跳板优选");
-  expect(premium.proxies.indexOf("[中转·日区] 🇯🇵 日本跳板优选")).toBeGreaterThan(
+  expect(premium.proxies).toContain("[中转·日区] 日本跳板优选");
+  expect(premium.proxies.indexOf("[中转·日区] 日本跳板优选")).toBeGreaterThan(
     premium.proxies.indexOf("RE-Home"),
   );
+});
+
+it("默认去掉节点国旗，开启后保留；系统组带图标", () => {
+  const nodes = [
+    {
+      ...base,
+      type: "anytls",
+      name: "🇯🇵日本-01 A",
+      country_code: "JP",
+    },
+  ];
+  const stripped = parse(
+    build(
+      nodes.map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [],
+      "",
+      7898,
+      "JP",
+      undefined,
+      true,
+      { origin: "https://sub.example" },
+    ).body,
+  );
+  expect(stripped.proxies[0].name).toBe("日本-01 A");
+  expect(
+    stripped["proxy-groups"].find((g: { name: string }) => g.name === "[7897] 主出站")
+      .icon,
+  ).toBe("https://sub.example/icons/main.png");
+  expect(
+    stripped["proxy-groups"].find((g: { name: string }) => g.name === "精选高级")
+      .icon,
+  ).toBe("https://sub.example/icons/premium.png");
+  const flagged = parse(
+    build(
+      nodes.map((config) => ({ config, premium: false })),
+      subscriptionOptions({ target: "clash" }, "", "clash")!,
+      [],
+      7897,
+      [],
+      "",
+      7898,
+      "JP",
+      undefined,
+      true,
+      { groupNameFlags: true, nodeNameFlags: true },
+    ).body,
+  );
+  expect(flagged.proxies[0].name).toBe("🇯🇵日本-01 A");
+  expect(
+    flagged["proxy-groups"].some(
+      (g: { name: string }) => g.name === "[地区·日区] 🇯🇵 日本节点",
+    ),
+  ).toBe(true);
 });
 
 it("无亚洲近邻 TCP 跳板时不生成空跳板组", () => {

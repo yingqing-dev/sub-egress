@@ -33,6 +33,7 @@ export function buildSing(
   port: number,
   regions: string,
   dynamicGlobal = false,
+  groupNameFlags = false,
 ) {
   const bindings = proxies.map((proxy) => ({
     proxy,
@@ -42,12 +43,16 @@ export function buildSing(
     .filter((node) => !node.premium)
     .map((node) => node.name);
   const premium = nodes.filter((node) => node.premium).map((node) => node.name);
-  const dynamic = extractDynamicGroups(nodes, dynamicGlobal);
+  const dynamic = extractDynamicGroups(nodes, dynamicGlobal, groupNameFlags);
   const dynamicNames = dynamic.map((group) => group.name);
   const premiumDynamic = dynamic
     .filter((group) => group.premium)
     .map((group) => group.name);
-  const regionSelectors = extractRegionSelectors(dynamic, regions);
+  const regionSelectors = extractRegionSelectors(
+    dynamic,
+    regions,
+    groupNameFlags,
+  );
   const regionNames = regionSelectors.map((group) => group.name);
   const portChoices = portRegionChoices(
     regionSelectors,
