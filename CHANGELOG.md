@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-31
+
+- 平台可配置跳板大区和目标大区，默认仍为 `HK,TW,SG,KR` 跳到 `JP`。两组大区不能重叠。CLI 新增 `relay list`、`relay hops`、`relay targets`。
+- 主出站和副出站只保留手工大区，以及尚未被手工大区覆盖的测速大区。具体节点和 `⚡→` 副本不再进入端口组；`⚡→` 只出现在对应目标大区的手工组中。
+- `[动态·全局]` 改为平台开关，默认关闭。CLI 新增 `relay global enable|disable`。同步更新随包 Skill。
+
 ## [2.7.1] - 2026-12-30
 
 - 允许 API 密钥调用供应商分组查询与开关，CLI 的 `providers` 命令可以实际生效。
