@@ -54,6 +54,15 @@ function nextVersion(current: string, spec: string): string {
   throw new Error(`不支持的版本参数: ${spec}`);
 }
 
+function changelogSection(text: string, version: string): string {
+  const marker = `## [${version}]`;
+  const start = text.indexOf(marker);
+  if (start === -1) return "";
+  const rest = text.slice(start + marker.length);
+  const next = rest.search(/\n## \[/);
+  return (next === -1 ? rest : rest.slice(0, next)).trim();
+}
+
 const pkgPath = resolve(root, "package.json");
 const pkgText = readFileSync(pkgPath, "utf8");
 const current = (JSON.parse(pkgText) as { version: string }).version;
@@ -70,13 +79,16 @@ if (dirty && !dryRun && !allowDirty) {
 }
 
 const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
-if (!changelog.includes(`## [${target}]`)) {
-  const hint = `CHANGELOG.md 缺少 ## [${target}] 条目，请先补充本次变更说明再发布。`;
+if (!changelogSection(changelog, target)) {
+  const hint = `CHANGELOG.md 缺少非空的 ## [${target}] 条目，请先补充本次变更与升级/回滚说明再发布。`;
   if (dryRun) {
     console.warn(`[dry-run] 提示: ${hint}`);
   } else {
     throw new Error(hint);
   }
+}
+if (run(["git", "tag", "--list", tag], true)) {
+  throw new Error(`标签 ${tag} 已存在，请换一个版本号或确认是否已发布。`);
 }
 
 console.log(`准备发布: ${current} -> ${target} (${tag})`);
@@ -118,6 +130,7 @@ if (dryRun) {
 }
 
 run(["bun", "run", "check"]);
+run(["bun", "run", "test"]);
 run(["bun", "run", "build"]);
 
 const touched = ["package.json", "k8s/deployment.yaml", "README.md", "CHANGELOG.md"];
